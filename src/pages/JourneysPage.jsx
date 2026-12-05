@@ -431,7 +431,7 @@ export default function JourneysPage() {
               <div
                 key={journey.id || journey._id}
                 onClick={() => navigateToJourney(journey.id || journey._id)}
-                className="group relative bg-travel-card rounded-2xl border border-travel hover:border-travel-strong p-5 transition-all duration-200 hover:shadow-md cursor-pointer flex flex-col justify-between text-travel-primary"
+                className="card-travel-interactive group relative bg-travel-card rounded-2xl border border-travel p-5 cursor-pointer flex flex-col justify-between text-travel-primary shadow-travel-card"
               >
                 <div>
                   {/* Top Status & Controls */}
@@ -484,8 +484,9 @@ export default function JourneysPage() {
                       <button
                         type="button"
                         onClick={(e) => openDeleteModal(journey, e)}
-                        className="p-1.5 rounded-lg text-travel-secondary hover:text-rose-500 hover:bg-travel-subtle transition"
+                        className="p-1.5 rounded-lg text-travel-secondary hover:text-travel-error hover:bg-travel-subtle transition"
                         title="Delete trip"
+                        aria-label="Delete trip"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -694,7 +695,7 @@ export default function JourneysPage() {
                   onChange={(e) => setEditForm({ ...editForm, origin: e.target.value })}
                   className="w-full bg-travel-subtle border border-travel rounded-xl p-2.5 text-travel-primary focus:outline-none focus:border-travel-accent"
                 />
-                {editErrors.origin && <span className="text-rose-500 text-[10px] mt-0.5 block">{editErrors.origin}</span>}
+                {editErrors.origin && <span className="text-travel-error text-[10px] mt-0.5 block">{editErrors.origin}</span>}
               </div>
               <div>
                 <label className="block text-travel-primary font-semibold mb-1">Destination *</label>
@@ -702,9 +703,9 @@ export default function JourneysPage() {
                   type="text"
                   value={editForm.destination}
                   onChange={(e) => setEditForm({ ...editForm, destination: e.target.value })}
-                  className="w-full bg-travel-subtle border border-travel rounded-xl p-2.5 text-travel-primary focus:outline-none focus:border-travel-accent"
+                  className="w-full input-travel rounded-xl p-2.5 focus:outline-none"
                 />
-                {editErrors.destination && <span className="text-rose-500 text-[10px] mt-0.5 block">{editErrors.destination}</span>}
+                {editErrors.destination && <span className="text-travel-error text-[10px] mt-0.5 block">{editErrors.destination}</span>}
               </div>
             </div>
 

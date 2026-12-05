@@ -9,6 +9,8 @@ import JourneysPage from './pages/JourneysPage';
 import TripDetailsPage from './pages/TripDetailsPage';
 import TravelInsightsPage from './pages/TravelInsightsPage';
 import SafetyCenterPage from './pages/SafetyCenterPage';
+import SafetyMapPage from './pages/SafetyMapPage';
+import TravelGroupsPage from './pages/TravelGroupsPage';
 import SavedPlacesPage from './pages/SavedPlacesPage';
 import SettingsPage from './pages/SettingsPage';
 
@@ -26,6 +28,10 @@ function PageContent() {
       return <TravelInsightsPage />;
     case 'safety':
       return <SafetyCenterPage />;
+    case 'safety-map':
+      return <SafetyMapPage />;
+    case 'groups':
+      return <TravelGroupsPage />;
     case 'saved-places':
       return <SavedPlacesPage />;
     case 'settings':

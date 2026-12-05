@@ -32,7 +32,8 @@ import { useApp } from '../context/AppContext';
 import Modal from '../components/common/Modal';
 import {
   SAFETY_ICE_VAULT,
-  EMBASSIES_DIRECTORY,
+  INDIA_EMERGENCY_DIRECTORY,
+  INTERNATIONAL_CONSULAR_DIRECTORY,
   TRAVEL_ADVISORIES,
   SAFETY_CHECKLISTS,
 } from '../data/mockData';
@@ -91,12 +92,15 @@ export default function SafetyCenterPage() {
     return `${mins}:${secs}`;
   };
 
-  const filteredEmbassies = EMBASSIES_DIRECTORY.filter(
-    (e) =>
-      e.country.toLowerCase().includes(embassySearch.toLowerCase()) ||
-      e.city.toLowerCase().includes(embassySearch.toLowerCase()) ||
-      e.representation.toLowerCase().includes(embassySearch.toLowerCase())
-  );
+  const filteredInternationalMissions = INTERNATIONAL_CONSULAR_DIRECTORY.filter((e) => {
+    const q = embassySearch.trim().toLowerCase();
+    if (!q) return false;
+    return (
+      e.country.toLowerCase().includes(q) ||
+      e.countryCode.toLowerCase().includes(q) ||
+      e.missionName.toLowerCase().includes(q)
+    );
+  });
 
   // Contact form submission
   const handleContactSubmit = (e) => {
@@ -146,53 +150,55 @@ export default function SafetyCenterPage() {
       {/* Top Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-travel-primary tracking-tight flex items-center gap-2.5">
-            <ShieldCheck className="w-6 h-6 text-emerald-400" />
+          <h1 className="text-2xl sm:text-3xl font-bold text-travel-primary tracking-tight flex items-center gap-2.5">
+            <ShieldCheck className="w-6 h-6 text-travel-success" />
             Safety & Emergency Center
-          </h2>
-          <p className="text-xs text-travel-muted mt-1">
-            Simulated emergency distress beacon, verified trusted contacts, and ICE medical vault disclosures.
+          </h1>
+          <p className="text-xs sm:text-sm text-travel-secondary mt-1">
+            {isDemoMode
+              ? 'Simulated emergency distress beacon, trusted contacts, and demo ICE disclosures.'
+              : 'Emergency readiness console, verified trusted contacts, and local SOS alert logs.'}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           {isEmergency ? (
-            <span className="px-3.5 py-1.5 rounded-xl bg-rose-600 text-white font-mono text-xs font-black flex items-center gap-2 animate-pulse shadow-lg shadow-rose-900/50">
-              <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping" />
-              SIMULATED SESSION ACTIVE: {formatElapsed(emergencySession.elapsedSeconds)}
+            <span className="px-3.5 py-1.5 rounded-xl bg-rose-600 text-white tabular-nums-clean text-xs font-bold flex items-center gap-2 shadow-travel-card">
+              <span className="w-2 h-2 rounded-full bg-white" />
+              {isDemoMode ? 'SIMULATED SESSION ACTIVE' : 'SOS SESSION ACTIVE'}: {formatElapsed(emergencySession.elapsedSeconds)}
             </span>
           ) : (
-            <span className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-mono text-xs font-semibold flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="px-3 py-1.5 rounded-xl bg-travel-success-soft border border-travel text-xs font-semibold flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[var(--color-success)]" />
               Standby Guard Active
             </span>
           )}
         </div>
       </div>
 
-      {/* 1. SIMULATED EMERGENCY SESSION ACTIVE CONSOLE */}
+      {/* 1. EMERGENCY SESSION ACTIVE CONSOLE */}
       {isEmergency && (
-        <div className="bg-travel-card rounded-2xl border-2 border-red-500/50 p-6 shadow-md space-y-5 animate-fade-in">
+        <div className="bg-travel-card rounded-2xl border-2 border-[var(--color-error)] p-6 shadow-travel-card space-y-5 animate-fade-in">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-travel pb-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-600 dark:text-red-400 shrink-0">
-                <AlertOctagon className="w-5 h-5 animate-pulse" />
+              <div className="w-10 h-10 rounded-xl bg-travel-error-soft border border-travel flex items-center justify-center shrink-0">
+                <AlertOctagon className="w-5 h-5 text-travel-error" />
               </div>
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 text-[10px] font-bold uppercase tracking-wider">
-                  <Radio className="w-3 h-3 animate-spin" />
-                  Simulated Session Active
+                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-travel-error-soft border border-travel text-[10px] font-bold uppercase tracking-wider">
+                  <Radio className="w-3 h-3" />
+                  {isDemoMode ? 'Simulated Session Active' : 'Emergency Session Active'}
                 </div>
-                <h3 className="text-lg font-bold text-travel-primary mt-0.5">
-                  Distress Telemetry & Mock Alert Broadcast
-                </h3>
+                <h2 className="text-lg font-bold text-travel-primary mt-0.5">
+                  {isDemoMode ? 'Distress Telemetry & Mock Alert Broadcast' : 'Distress Telemetry & Local Alert Log'}
+                </h2>
               </div>
             </div>
 
             <button
               type="button"
               onClick={endEmergencySession}
-              className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition flex items-center gap-1.5 shadow-sm active:scale-95 shrink-0"
+              className="px-4 py-2 rounded-xl btn-travel-emergency font-bold text-xs transition flex items-center gap-1.5 shrink-0"
             >
               <StopCircle className="w-4 h-4" />
               <span>End Emergency Session</span>
@@ -205,10 +211,10 @@ export default function SafetyCenterPage() {
               <span className="text-[10px] text-travel-muted uppercase font-bold tracking-wider flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-travel-accent" /> Elapsed Time
               </span>
-              <div className="text-2xl font-mono font-bold text-travel-primary tracking-tight">
+              <div className="text-2xl tabular-nums-clean font-bold text-travel-primary tracking-tight">
                 {formatElapsed(emergencySession.elapsedSeconds)}
               </div>
-              <div className="text-[10px] text-travel-muted font-mono">
+              <div className="text-[10px] text-travel-muted tabular-nums-clean">
                 Started at {emergencySession.startedAt}
               </div>
             </div>
@@ -216,9 +222,9 @@ export default function SafetyCenterPage() {
             <div className="bg-travel-subtle p-4 rounded-xl border border-travel space-y-1 sm:col-span-2">
               <span className="text-[10px] text-travel-muted uppercase font-bold tracking-wider flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-travel-accent" /> Sample Telemetry Location
+                  <MapPin className="w-3.5 h-3.5 text-travel-accent" /> {isDemoMode ? 'Sample Telemetry Location' : 'Location Telemetry'}
                 </span>
-                <span className="font-mono text-emerald-600 dark:text-emerald-400 font-semibold text-[10px]">
+                <span className="tabular-nums-clean text-travel-success font-semibold text-[10px]">
                   {emergencySession.sampleLocation?.accuracy}
                 </span>
               </span>
@@ -229,7 +235,9 @@ export default function SafetyCenterPage() {
                 {emergencySession.sampleLocation?.address}
               </div>
               <div className="text-[10px] text-travel-muted font-mono">
-                Simulated Coords: {emergencySession.sampleLocation?.coords ? emergencySession.sampleLocation.coords.join(', ') : '35.0037, 135.7770'}
+                {emergencySession.sampleLocation?.coords
+                  ? `Coords: ${emergencySession.sampleLocation.coords.join(', ')}`
+                  : 'Coords: Not acquired (Enable Live GPS on map)'}
               </div>
             </div>
           </div>
@@ -297,20 +305,26 @@ export default function SafetyCenterPage() {
                   Emergency Safety Console
                 </span>
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-travel-subtle text-travel-muted border border-travel text-[10px] font-mono">
-                  Sandbox Simulator
+                  {isDemoMode ? 'Sandbox Simulator' : 'Local Alert Log Only'}
                 </span>
               </div>
 
               <h3 className="text-lg font-bold text-travel-primary tracking-tight">
-                Simulated Emergency SOS Routine
+                {isDemoMode ? 'Simulated Emergency SOS Routine' : 'Emergency SOS Alert Console'}
               </h3>
 
               <p className="text-xs text-travel-secondary leading-relaxed">
-                Test and verify emergency broadcast workflows, distress telemetry dispatches, and medical ICE disclosure logs. Accidental triggers are protected by a confirmation step.
+                {isDemoMode
+                  ? 'Test and verify emergency broadcast workflows, distress telemetry dispatches, and medical ICE disclosure logs. Accidental triggers are protected by a confirmation step.'
+                  : 'Trigger a manual SOS alert log with a confirmation guard and cancelable 5-second countdown. Use India helpline 112 below for live first-responder dispatch.'}
               </p>
 
               <p className="text-[11px] text-travel-muted">
-                <strong>Demonstration Sandbox Notice:</strong> Real emergency services (112 / 911 / 110) and live telecom SMS dispatches are not contacted.
+                {isDemoMode ? (
+                  <><strong>Demonstration Sandbox Notice:</strong> Real emergency services (112 / 911 / 110) and live telecom SMS dispatches are not contacted.</>
+                ) : (
+                  <><strong>Service Notice:</strong> Notification service unavailable (no external SMS/telephony gateway configured). Real emergency services (112 / 911) are not dialed automatically.</>
+                )}
               </p>
             </div>
 
@@ -501,10 +515,10 @@ export default function SafetyCenterPage() {
                       {contact.name}
                     </h4>
                     <span
-                      className={`text-[9px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                      className={`text-[9px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
                         contact.notifyOnSos !== false
-                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                          : 'bg-travel-subtle text-travel-muted'
+                          ? 'bg-travel-error-soft border border-travel'
+                          : 'bg-travel-subtle text-travel-secondary border border-travel'
                       }`}
                     >
                       {contact.notifyOnSos !== false ? 'SOS Alert Recipient' : 'Excluded from SOS'}
@@ -529,7 +543,7 @@ export default function SafetyCenterPage() {
                 {/* Card Footer: Action Controls */}
                 <div className="pt-2 border-t border-travel/80 flex items-center justify-between gap-2">
                   <span className="text-[10px] text-travel-muted font-mono">
-                    Channel: Simulated SMS
+                    {isDemoMode ? 'Channel: Simulated SMS' : 'Channel: SMS Relay (Unavailable)'}
                   </span>
 
                   <div className="flex items-center gap-1">
@@ -545,7 +559,8 @@ export default function SafetyCenterPage() {
                     <button
                       type="button"
                       onClick={() => setDeletingContact(contact)}
-                      className="p-1.5 rounded-lg text-travel-muted hover:text-rose-400 hover:bg-travel-subtle transition"
+                      aria-label="Remove Contact"
+                      className="p-1.5 rounded-lg text-travel-muted hover:text-travel-error hover:bg-travel-subtle transition"
                       title="Remove Contact"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -561,31 +576,32 @@ export default function SafetyCenterPage() {
       {/* 4. DIGITAL ICE SAFETY VAULT & "I'M SAFE" CHECK-IN */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* 2 Cols: Digital Medical & Identity ICE Vault */}
-        <div className="lg:col-span-2 bg-travel-card rounded-2xl p-6 border border-travel shadow-xl space-y-4">
+        {isDemoMode ? (
+        <div className="lg:col-span-2 bg-travel-card rounded-2xl p-6 border border-travel shadow-travel-card space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-travel pb-3">
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base font-bold text-travel-primary flex items-center gap-2">
-                  <HeartPulse className="w-4 h-4 text-rose-400" />
+                <h2 className="text-base font-bold text-travel-primary flex items-center gap-2">
+                  <HeartPulse className="w-4 h-4 text-travel-error" />
                   Digital ICE Safety Vault (In Case of Emergency)
-                </h3>
-                <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-mono font-bold border border-amber-500/30">
+                </h2>
+                <span className="text-[10px] bg-travel-warning-soft px-2 py-0.5 rounded-full font-bold border border-travel">
                   DEMONSTRATION SAMPLE RECORD
                 </span>
               </div>
-              <p className="text-xs text-travel-muted mt-1">
+              <p className="text-xs text-travel-secondary mt-1">
                 Emergency identity, blood type, and insurance telemetry disclosures prepared for first responders.
               </p>
             </div>
-            <span className="flex items-center gap-1 text-[11px] text-travel-accent font-mono bg-travel-accent-soft px-2 py-0.5 rounded border border-travel self-start sm:self-center">
+            <span className="flex items-center gap-1 text-[11px] text-travel-accent bg-travel-accent-soft px-2 py-0.5 rounded border border-travel self-start sm:self-center font-medium">
               <Lock className="w-3 h-3" />
               Client Encrypted
             </span>
           </div>
 
           {/* Demonstration Notice */}
-          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-200/90 leading-relaxed flex items-start gap-2">
-            <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div className="p-3 rounded-xl bg-travel-warning-soft/50 border border-travel text-[11px] text-travel-primary leading-relaxed flex items-start gap-2">
+            <Info className="w-4 h-4 text-travel-warning shrink-0 mt-0.5" />
             <span>
               <strong>Sample Data Notice:</strong> All displayed identity details, blood groups, allergies, and policy numbers are synthetic demonstration test records. Real user identity is never transmitted without explicit authorization.
             </span>
@@ -593,23 +609,23 @@ export default function SafetyCenterPage() {
 
           {/* Medical Specs Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="bg-travel-subtle p-3 rounded-xl border border-travel/50">
-              <span className="text-[10px] text-travel-muted uppercase font-semibold block">Cardholder</span>
+            <div className="bg-travel-subtle p-3 rounded-xl border border-travel">
+              <span className="text-[10px] text-travel-secondary uppercase font-semibold block">Cardholder</span>
               <span className="font-bold text-travel-primary text-xs block mt-0.5">{user?.name || SAFETY_ICE_VAULT.cardHolder}</span>
-              <span className="text-[10px] text-travel-muted font-mono">DOB: {SAFETY_ICE_VAULT.dob}</span>
+              <span className="text-[10px] text-travel-muted tabular-nums-clean">DOB: {SAFETY_ICE_VAULT.dob}</span>
             </div>
 
-            <div className="bg-travel-subtle p-3 rounded-xl border border-travel/50">
-              <span className="text-[10px] text-travel-muted uppercase font-semibold block">Blood Group</span>
-              <span className="font-mono font-black text-rose-400 text-base block mt-0.5">
+            <div className="bg-travel-subtle p-3 rounded-xl border border-travel">
+              <span className="text-[10px] text-travel-secondary uppercase font-semibold block">Blood Group</span>
+              <span className="font-bold text-travel-error text-base block mt-0.5">
                 {SAFETY_ICE_VAULT.bloodType}
               </span>
-              <span className="text-[10px] text-emerald-400 font-semibold">Organ Donor: Yes</span>
+              <span className="text-[10px] text-travel-success font-semibold">Organ Donor: Yes</span>
             </div>
 
-            <div className="bg-travel-subtle p-3 rounded-xl border border-travel/50">
-              <span className="text-[10px] text-travel-muted uppercase font-semibold block">Known Allergies</span>
-              <div className="font-bold text-amber-300 text-xs mt-0.5">
+            <div className="bg-travel-subtle p-3 rounded-xl border border-travel">
+              <span className="text-[10px] text-travel-secondary uppercase font-semibold block">Known Allergies</span>
+              <div className="font-bold text-travel-warning text-xs mt-0.5">
                 {SAFETY_ICE_VAULT.allergies.join(', ')}
               </div>
             </div>
@@ -646,6 +662,46 @@ export default function SafetyCenterPage() {
             </button>
           </div>
         </div>
+        ) : (
+        <div className="lg:col-span-2 bg-travel-card rounded-2xl p-6 border border-travel shadow-travel-card space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-travel pb-3">
+            <div>
+              <h2 className="text-base font-bold text-travel-primary flex items-center gap-2">
+                <HeartPulse className="w-4 h-4 text-travel-error" />
+                Account Emergency Readiness Summary
+              </h2>
+              <p className="text-xs text-travel-secondary mt-1">
+                Verified profile identity and safety telemetry limitations for {user?.name || 'your account'}.
+              </p>
+            </div>
+            <span className="flex items-center gap-1 text-[11px] text-travel-accent bg-travel-accent-soft px-2 py-0.5 rounded border border-travel self-start sm:self-center font-medium">
+              <Lock className="w-3 h-3" />
+              Account Isolated
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="bg-travel-subtle p-3.5 rounded-xl border border-travel space-y-1">
+              <span className="text-[10px] text-travel-secondary uppercase font-semibold block">Account Holder</span>
+              <span className="font-bold text-travel-primary text-sm block">{user?.name || 'Traveler'}</span>
+              <span className="text-[11px] text-travel-muted block">{user?.homeCity || 'Vidisha'}, {user?.homeCountry || 'India'}</span>
+            </div>
+
+            <div className="bg-travel-subtle p-3.5 rounded-xl border border-travel space-y-1">
+              <span className="text-[10px] text-travel-secondary uppercase font-semibold block">External Dispatch Status</span>
+              <span className="font-bold text-travel-warning text-xs block">Notification service unavailable</span>
+              <span className="text-[11px] text-travel-muted block">No SMS or automated 112 gateway connected. Keep emergency numbers handy.</span>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-travel-warning-soft/50 border border-travel text-[11px] text-travel-primary leading-relaxed flex items-start gap-2">
+            <Info className="w-4 h-4 text-travel-warning shrink-0 mt-0.5" />
+            <span>
+              <strong>Tracking Limitation:</strong> Geofence breach monitoring and SOS location telemetry run only while this browser tab is open in the foreground with Live GPS enabled. Closing or suspending the tab pauses location updates.
+            </span>
+          </div>
+        </div>
+        )}
 
         {/* 1 Col: Simulated "I'm Safe" Check-In Ping Tool & Past Logs */}
         <div className="bg-travel-card rounded-2xl p-6 border border-travel shadow-xl space-y-4 flex flex-col justify-between">
@@ -758,112 +814,200 @@ export default function SafetyCenterPage() {
         </div>
       </div>
 
-      {/* 6. EMBASSY & CONSULATE DIRECTORY */}
-      <div className="bg-travel-card rounded-2xl p-6 border border-travel shadow-xl space-y-4">
+      {/* 6. INDIA-FIRST OFFICIAL EMERGENCY DIRECTORY + CONDITIONAL INTERNATIONAL GUIDANCE */}
+      <div className="bg-travel-card rounded-2xl p-6 border border-travel shadow-xl space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-travel pb-3">
           <div>
             <h3 className="text-base font-bold text-travel-primary flex items-center gap-2">
               <PhoneCall className="w-4 h-4 text-travel-accent" />
-              Consular & Diplomatic Missions Directory
+              India Official Emergency Numbers
             </h3>
             <p className="text-xs text-travel-muted mt-0.5">
-              Verified 24/7 citizen services hotlines and disaster assistance protocols.
+              Verified statutory Indian emergency helplines bundled offline with official sources and coverage notes.
             </p>
           </div>
 
-          <div className="w-full sm:w-64">
+          <div className="w-full sm:w-72">
             <input
               type="text"
               value={embassySearch}
               onChange={(e) => setEmbassySearch(e.target.value)}
-              placeholder="Filter by country or city..."
+              placeholder="Traveling abroad? Search country (e.g. UAE, UK, Japan)..."
               className="w-full bg-travel-subtle border border-travel rounded-xl px-3 py-1.5 text-xs text-travel-primary placeholder:text-travel-muted focus:outline-none focus:border-travel-accent"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredEmbassies.map((emb, idx) => (
+        {/* Official India Helplines Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {INDIA_EMERGENCY_DIRECTORY.map((svc) => (
             <div
-              key={idx}
-              className="bg-travel-subtle/40 rounded-xl p-4 border border-travel/60 space-y-3"
+              key={svc.code}
+              className={`rounded-xl p-4 border space-y-2.5 ${
+                svc.highlight
+                  ? 'bg-travel-accent-soft border-travel-accent'
+                  : 'bg-travel-subtle/50 border-travel'
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="text-[10px] text-travel-accent font-bold uppercase tracking-wider block">
-                    {emb.country}
-                  </span>
-                  <h4 className="text-sm font-bold text-travel-primary">{emb.representation}</h4>
-                  <span className="text-xs text-travel-muted">{emb.city}</span>
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-lg font-extrabold font-mono text-travel-accent">
+                      {svc.code}
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-travel-card border border-travel text-travel-secondary">
+                      {svc.tag}
+                    </span>
+                  </div>
+                  <h4 className="text-sm font-bold text-travel-primary">{svc.title}</h4>
                 </div>
 
-                <button
-                  onClick={() => copyToClipboard(emb.hotline24h, `${emb.country} Hotline`)}
-                  className="px-2.5 py-1 rounded-lg bg-travel-subtle hover:bg-travel-card text-travel-accent text-[11px] font-mono transition flex items-center gap-1 shrink-0"
-                >
-                  <Copy className="w-3 h-3" />
-                  Copy
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={`tel:${svc.code}`}
+                    className="btn-travel-primary px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <PhoneCall className="w-3 h-3" /> Call
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(svc.code, svc.title)}
+                    className="p-1.5 rounded-lg bg-travel-card border border-travel text-travel-secondary hover:text-travel-primary transition"
+                    aria-label={`Copy ${svc.code}`}
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
 
-              <div className="bg-travel-subtle p-2.5 rounded-lg border border-travel flex items-center justify-between text-xs">
-                <span className="text-travel-muted">24/7 Emergency Line:</span>
-                <span className="font-mono font-bold text-travel-primary text-xs">{emb.hotline24h}</span>
-              </div>
+              <p className="text-xs text-travel-secondary leading-relaxed">{svc.desc}</p>
 
-              <div className="text-[11px] text-travel-muted">
-                <strong className="text-travel-secondary">Services:</strong> {emb.services.join(' • ')}
+              <div className="text-[11px] text-travel-muted space-y-0.5 pt-2 border-t border-travel">
+                <div>
+                  <strong className="text-travel-secondary">Coverage:</strong> {svc.availability}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                  <span className="truncate">Source: {svc.source}</span>
+                  <span className="shrink-0 text-travel-success">{svc.verifiedDate}</span>
+                </div>
               </div>
             </div>
           ))}
         </div>
+
+        {/* Conditional International Consular Guidance (Hidden unless user searches foreign country) */}
+        <div className="pt-3 border-t border-travel space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-travel-secondary">
+              International Destination Guidance (Shown Only When Queried):
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {['UAE', 'Singapore', 'UK', 'USA', 'Thailand', 'Japan'].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setEmbassySearch(c === 'UAE' ? 'Emirates' : c === 'UK' ? 'United Kingdom' : c === 'USA' ? 'United States' : c)}
+                  className="px-2.5 py-0.5 rounded-full text-[11px] bg-travel-subtle border border-travel text-travel-secondary hover:text-travel-primary"
+                >
+                  {c}
+                </button>
+              ))}
+              {embassySearch && (
+                <button
+                  type="button"
+                  onClick={() => setEmbassySearch('')}
+                  className="px-2.5 py-0.5 rounded-full text-[11px] bg-travel-card border border-travel text-travel-accent font-semibold"
+                >
+                  Clear Filter
+                </button>
+              )}
+            </div>
+          </div>
+
+          {embassySearch.trim().length > 0 && (
+            filteredInternationalMissions.length === 0 ? (
+              <p className="text-xs text-travel-muted italic py-2">
+                No international mission entry matched "{embassySearch}". Verify official Indian Embassy contacts via MEA Madad portal (madad.gov.in).
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {filteredInternationalMissions.map((emb) => (
+                  <div key={emb.countryCode} className="bg-travel-subtle rounded-xl p-4 border border-travel space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-travel-accent">
+                        {emb.country}
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-travel-primary">
+                        {emb.localEmergency}
+                      </span>
+                    </div>
+                    <h4 className="font-bold text-travel-primary">{emb.missionName}</h4>
+                    <p className="text-travel-secondary">{emb.address}</p>
+                    <p className="text-[11px] text-travel-muted italic">{emb.guidanceNote}</p>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+        </div>
       </div>
 
-      {/* 7. OFFLINE CRISIS CHECKLISTS (Accordion) */}
+      {/* 7. INDIA OFFLINE TRAVEL SURVIVAL GUIDES (10 Accordion Guides — Works Offline) */}
       <div className="bg-travel-card rounded-2xl p-6 border border-travel shadow-xl space-y-4">
-        <div className="border-b border-travel pb-3">
-          <h3 className="text-base font-bold text-travel-primary flex items-center gap-2">
-            <FileText className="w-4 h-4 text-travel-accent" />
-            Offline Survival & Crisis Checklists
-          </h3>
-          <p className="text-xs text-travel-muted mt-0.5">
-            Step-by-step procedures when offline, experiencing passport loss, sudden medical illness, or natural events.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-travel pb-3">
+          <div>
+            <h3 className="text-base font-bold text-travel-primary flex items-center gap-2">
+              <FileText className="w-4 h-4 text-travel-accent" />
+              India Offline Travel Survival Guides ({SAFETY_CHECKLISTS.length})
+            </h3>
+            <p className="text-xs text-travel-muted mt-0.5">
+              Bundled locally for zero-connectivity access during rail delays, highway accidents, monsoon floods, or lost documents.
+            </p>
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-travel-success-soft text-travel-success border border-travel self-start">
+            Available Offline
+          </span>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {SAFETY_CHECKLISTS.map((guide, idx) => {
             const isExpanded = expandedChecklist === idx;
             return (
               <div
-                key={idx}
+                key={guide.id || idx}
                 className="bg-travel-subtle/40 rounded-xl border border-travel/60 overflow-hidden"
               >
                 <button
                   type="button"
                   onClick={() => setExpandedChecklist(isExpanded ? null : idx)}
-                  className="w-full p-4 flex items-center justify-between text-left text-xs font-bold text-travel-primary hover:bg-travel-subtle transition"
+                  aria-expanded={isExpanded}
+                  className="w-full p-4 flex items-center justify-between gap-3 text-left text-xs font-bold text-travel-primary hover:bg-travel-subtle transition"
                 >
-                  <span className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-400" />
-                    {guide.category}
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <AlertTriangle className="w-4 h-4 text-travel-warning shrink-0" />
+                    <span className="truncate">{guide.category}</span>
+                    {guide.tag && (
+                      <span className="hidden sm:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-travel-card border border-travel text-travel-secondary">
+                        {guide.tag}
+                      </span>
+                    )}
                   </span>
                   {isExpanded ? (
-                    <ChevronUp className="w-4 h-4 text-travel-muted" />
+                    <ChevronUp className="w-4 h-4 text-travel-muted shrink-0" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-travel-muted" />
+                    <ChevronDown className="w-4 h-4 text-travel-muted shrink-0" />
                   )}
                 </button>
 
                 {isExpanded && (
-                  <div className="p-4 pt-1 border-t border-travel text-xs text-travel-secondary space-y-2 bg-travel-subtle/60">
-                    <ul className="list-decimal list-inside space-y-1.5 leading-relaxed">
+                  <div className="p-4 pt-2 border-t border-travel text-xs text-travel-secondary space-y-2 bg-travel-subtle/60">
+                    <ol className="list-decimal list-inside space-y-2 leading-relaxed">
                       {guide.tips.map((tip, tIdx) => (
                         <li key={tIdx} className="text-travel-secondary">
                           {tip}
                         </li>
                       ))}
-                    </ul>
+                    </ol>
                   </div>
                 )}
               </div>
@@ -885,7 +1029,7 @@ export default function SafetyCenterPage() {
         >
           <form onSubmit={handleContactSubmit} className="space-y-4">
             {formError && (
-              <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 text-xs">
+              <div className="p-2.5 rounded-xl bg-travel-error-soft border border-travel text-xs font-medium">
                 {formError}
               </div>
             )}
@@ -928,7 +1072,7 @@ export default function SafetyCenterPage() {
                   required
                   value={contactForm.phone}
                   onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
-                  placeholder="+1 (415) 555-0192"
+                  placeholder="+91 98260 12345"
                   className="w-full bg-travel-subtle border border-travel rounded-xl px-3.5 py-2 text-xs text-travel-primary font-mono focus:outline-none focus:border-travel-accent"
                 />
               </div>

@@ -4,6 +4,8 @@ import {
   Map,
   Navigation2,
   ShieldCheck,
+  ShieldAlert,
+  Users,
   Bookmark,
   BarChart3,
   Settings,
@@ -77,9 +79,11 @@ export default function MobileNav() {
                 ...(activeJourney
                   ? [{ id: 'trip-details', label: 'Active Trip Workspace', icon: Navigation2 }]
                   : []),
-                { id: 'insights', label: 'Travel Insights', icon: BarChart3 },
-                { id: 'safety', label: 'Safety Center', icon: ShieldCheck },
+                { id: 'safety-map', label: 'Safety Map', icon: ShieldAlert },
+                { id: 'groups', label: 'Travel Groups', icon: Users },
                 { id: 'saved-places', label: 'Saved Places', icon: Bookmark },
+                { id: 'insights', label: 'Travel Insights', icon: BarChart3 },
+                { id: 'safety', label: 'Emergency & Guides', icon: ShieldCheck },
                 { id: 'settings', label: 'Settings & Preferences', icon: Settings },
                 { id: 'landing', label: 'Public Showcase', icon: Globe },
               ].map((item) => {
@@ -114,7 +118,7 @@ export default function MobileNav() {
                     setIsMobileMenuOpen(false);
                     logoutUser();
                   }}
-                  className="w-full py-2.5 px-3 rounded-xl bg-travel-subtle hover:bg-rose-500/10 border border-travel text-rose-400 text-xs font-bold flex items-center justify-center gap-2 transition"
+                  className="w-full py-2.5 px-3 rounded-xl bg-travel-subtle hover:bg-travel-subtle border border-travel text-travel-error text-xs font-bold flex items-center justify-center gap-2 transition"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>
@@ -164,7 +168,11 @@ export default function MobileNav() {
           type="button"
           onClick={() => setIsMobileMenuOpen(true)}
           className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition ${
-            isMobileMenuOpen || activePage === 'saved-places' || activePage === 'settings'
+            isMobileMenuOpen ||
+            activePage === 'safety-map' ||
+            activePage === 'groups' ||
+            activePage === 'saved-places' ||
+            activePage === 'settings'
               ? 'text-travel-accent font-bold bg-travel-accent-soft'
               : 'text-travel-secondary hover:text-travel-primary'
           }`}

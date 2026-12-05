@@ -218,11 +218,11 @@ export default function OverviewPage() {
   return (
     <div className="space-y-6 sm:space-y-7">
       {/* 1. Greeting & Primary Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-travel">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-travel">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-travel-primary tracking-tight">
-            {greetingText}, {user?.name ? user.name.split(' ')[0] : 'Traveler'} 👋
-          </h2>
+          <h1 className="text-2xl sm:text-3xl font-bold text-travel-primary tracking-tight">
+            {greetingText}, {user?.name ? user.name.split(' ')[0] : 'Traveler'}
+          </h1>
           <p className="text-xs sm:text-sm text-travel-secondary mt-1">
             Welcome to your travel planning command center.
           </p>
@@ -283,7 +283,7 @@ export default function OverviewPage() {
 
       {/* 2. Active Journey Spotlight Card */}
       {activeJourney ? (
-        <div className="rounded-3xl bg-travel-card border border-travel p-6 sm:p-7 shadow-sm relative overflow-hidden">
+        <div className="rounded-2xl bg-travel-card border border-travel p-5 sm:p-6 shadow-travel-card relative overflow-hidden">
           <div className="space-y-5">
             {/* Spotlight Header: Status Badge & Route Overview */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-travel pb-4">
@@ -291,17 +291,13 @@ export default function OverviewPage() {
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border ${
                     isJourneyActive
-                      ? 'bg-travel-accent-soft border-travel text-travel-accent shadow-sm'
-                      : isJourneyCompleted
-                      ? 'bg-travel-subtle border-travel text-travel-secondary'
+                      ? 'bg-travel-accent-soft border-travel text-travel-accent'
                       : 'bg-travel-subtle text-travel-secondary border-travel'
                   }`}
                 >
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      isJourneyActive
-                        ? 'bg-[var(--accent-primary)] animate-pulse'
-                        : isJourneyCompleted
+                      isJourneyActive || isJourneyCompleted
                         ? 'bg-[var(--accent-primary)]'
                         : 'bg-travel-secondary'
                     }`}
@@ -315,7 +311,7 @@ export default function OverviewPage() {
                 </span>
 
                 {activeJourney.travelDate && (
-                  <span className="text-xs text-travel-muted font-mono hidden md:inline">
+                  <span className="text-xs text-travel-muted tabular-nums-clean hidden md:inline">
                     • {activeJourney.travelDate}
                   </span>
                 )}
@@ -334,13 +330,13 @@ export default function OverviewPage() {
             {/* Spotlight Content: Trip Title & Origin ➔ Destination */}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
               <div className="space-y-1">
-                <h3 className="text-xl sm:text-2xl font-black text-travel-primary tracking-tight">
+                <h2 className="text-xl sm:text-2xl font-bold text-travel-primary tracking-tight">
                   {activeJourney.title}
-                </h3>
+                </h2>
                 <p className="text-xs sm:text-sm text-travel-secondary">
-                  {activeJourney.origin || activeJourney.waypoints?.[0]?.title || 'Origin'} ➔{' '}
+                  {activeJourney.origin || activeJourney.waypoints?.[0]?.title || 'Origin'} →{' '}
                   {activeJourney.destination}
-                  <span className="text-travel-muted ml-2 font-mono">
+                  <span className="text-travel-muted ml-2 tabular-nums-clean">
                     ({formatDistance(activeJourneyTotalDist)} total)
                   </span>
                 </p>
@@ -348,9 +344,9 @@ export default function OverviewPage() {
 
               {/* Progress metric label */}
               {travelSegments.length > 0 && (
-                <div className="text-right">
+                <div className="md:text-right">
                   <span className="text-xs text-travel-secondary block font-medium">Trip Progress</span>
-                  <span className="text-lg font-mono font-bold text-travel-accent">
+                  <span className="text-lg tabular-nums-clean font-bold text-travel-accent">
                     {isJourneyActive
                       ? `${progressPercent}%`
                       : isJourneyCompleted
@@ -418,15 +414,16 @@ export default function OverviewPage() {
       {/* 3. Three Mint-Style Meaningful Summary Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Metric 1: Total Distance */}
-        <div
+        <button
+          type="button"
           onClick={() => setActivePage('insights')}
-          className="bg-travel-card rounded-2xl p-5 border border-travel hover:border-travel-strong shadow-sm cursor-pointer transition group"
+          className="card-travel-interactive w-full text-left bg-travel-card rounded-2xl p-5 border border-travel shadow-travel-card cursor-pointer group"
         >
           <div className="flex items-center justify-between text-travel-secondary text-xs mb-2 font-medium">
             <span>Total Tracked Distance</span>
             <Navigation2 className="w-4 h-4 text-travel-accent group-hover:scale-105 transition-transform" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-travel-primary font-mono tracking-tight">
+          <div className="text-2xl sm:text-3xl font-bold text-travel-primary tabular-nums-clean tracking-tight">
             {formatDistance(calculatedMetrics.totalDistanceKm)}
           </div>
           <div className="text-[11px] text-travel-secondary mt-2 flex items-center justify-between">
@@ -435,18 +432,19 @@ export default function OverviewPage() {
             </span>
             <span className="text-travel-accent font-semibold group-hover:underline transition">Insights →</span>
           </div>
-        </div>
+        </button>
 
         {/* Metric 2: Total Transit Time */}
-        <div
+        <button
+          type="button"
           onClick={() => setActivePage('insights')}
-          className="bg-travel-card rounded-2xl p-5 border border-travel hover:border-travel-strong shadow-sm cursor-pointer transition group"
+          className="card-travel-interactive w-full text-left bg-travel-card rounded-2xl p-5 border border-travel shadow-travel-card cursor-pointer group"
         >
           <div className="flex items-center justify-between text-travel-secondary text-xs mb-2 font-medium">
             <span>Total Travel Duration</span>
             <Clock className="w-4 h-4 text-travel-terracotta group-hover:scale-105 transition-transform" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-travel-primary font-mono tracking-tight">
+          <div className="text-2xl sm:text-3xl font-bold text-travel-primary tabular-nums-clean tracking-tight">
             {Math.floor(calculatedMetrics.totalHours)}h{' '}
             <span className="text-base font-normal text-travel-secondary">
               {Math.round((calculatedMetrics.totalHours % 1) * 60)}m
@@ -458,18 +456,19 @@ export default function OverviewPage() {
             </span>
             <span className="text-travel-terracotta font-semibold group-hover:underline transition">Insights →</span>
           </div>
-        </div>
+        </button>
 
         {/* Metric 3: Estimated CO2 Avoided */}
-        <div
+        <button
+          type="button"
           onClick={() => setActivePage('insights')}
-          className="bg-travel-card rounded-2xl p-5 border border-travel hover:border-travel-strong shadow-sm cursor-pointer transition group"
+          className="card-travel-interactive w-full text-left bg-travel-card rounded-2xl p-5 border border-travel shadow-travel-card cursor-pointer group"
         >
           <div className="flex items-center justify-between text-travel-secondary text-xs mb-2 font-medium">
             <span>Estimated CO₂ Avoided</span>
             <Leaf className="w-4 h-4 text-travel-accent group-hover:scale-105 transition-transform" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-travel-primary font-mono tracking-tight">
+          <div className="text-2xl sm:text-3xl font-bold text-travel-primary tabular-nums-clean tracking-tight">
             {calculatedMetrics.totalCo2Saved.toFixed(1)}{' '}
             <span className="text-base font-normal text-travel-secondary">kg CO₂</span>
           </div>
@@ -477,19 +476,19 @@ export default function OverviewPage() {
             <span>Calculated vs. car baseline</span>
             <span className="text-travel-accent font-semibold group-hover:underline transition">Details →</span>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* 4. Two-Column Lower Section: Recent Journeys + Safety Advisory */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
         {/* Left (3 cols): Recent & Upcoming Journeys */}
-        <div className="lg:col-span-3 bg-travel-card rounded-2xl p-6 border border-travel shadow-sm space-y-4">
+        <div className="lg:col-span-3 bg-travel-card rounded-2xl p-5 sm:p-6 border border-travel shadow-travel-card space-y-4">
           <div className="flex items-center justify-between border-b border-travel pb-3">
             <div>
-              <h3 className="text-sm font-bold text-travel-primary flex items-center gap-2">
+              <h2 className="text-sm font-bold text-travel-primary flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-travel-accent" />
                 <span>Recent & Upcoming Journeys</span>
-              </h3>
+              </h2>
               <p className="text-xs text-travel-secondary mt-0.5">
                 Quick access to your planned and active expeditions.
               </p>
@@ -521,10 +520,11 @@ export default function OverviewPage() {
                   (activeJourney?.id === j.id || activeJourney?._id === j._id) && isJourneyActive;
 
                 return (
-                  <div
+                  <button
                     key={j.id || j._id}
+                    type="button"
                     onClick={() => navigateToJourney(j.id || j._id)}
-                    className="p-3.5 rounded-xl bg-travel-subtle hover:bg-travel-card-hover border border-travel transition cursor-pointer flex items-center justify-between gap-3 group"
+                    className="w-full text-left p-3.5 rounded-xl bg-travel-subtle hover:bg-travel-card-hover border border-travel transition cursor-pointer flex items-center justify-between gap-3 group"
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2">
@@ -578,7 +578,7 @@ export default function OverviewPage() {
                     </div>
 
                     <ArrowRight className="w-4 h-4 text-travel-secondary group-hover:text-travel-accent group-hover:translate-x-0.5 transition shrink-0" />
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -590,14 +590,14 @@ export default function OverviewPage() {
         </div>
 
         {/* Right (2 cols): Safety & Readiness Summary */}
-        <div className="lg:col-span-2 bg-travel-card rounded-2xl p-6 border border-travel shadow-sm flex flex-col justify-between space-y-5">
+        <div className="lg:col-span-2 bg-travel-card rounded-2xl p-5 sm:p-6 border border-travel shadow-travel-card flex flex-col justify-between space-y-5">
           <div className="space-y-4">
             <div className="border-b border-travel pb-3">
               <span className="px-2.5 py-0.5 rounded-full bg-travel-accent-soft text-travel-accent border border-travel text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 mb-2">
                 <ShieldCheck className="w-3.5 h-3.5 text-travel-accent" />
                 Safety & Readiness Hub
               </span>
-              <h3 className="text-sm font-bold text-travel-primary">Emergency Readiness</h3>
+              <h2 className="text-sm font-bold text-travel-primary">Emergency Readiness</h2>
               <p className="text-xs text-travel-secondary mt-0.5">
                 Simulated emergency readiness tools, emergency reference, and trusted contacts.
               </p>

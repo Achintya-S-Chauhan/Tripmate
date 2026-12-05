@@ -109,7 +109,7 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
           </p>
 
           {!isBackendConnected && (
-            <div className="mt-3 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center justify-center gap-1.5">
+            <div className="mt-3 px-3 py-1.5 rounded-xl bg-travel-warning-soft border border-travel text-[11px] flex items-center justify-center gap-1.5 font-medium">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>Backend server offline: Guest/demo mode active</span>
             </div>
@@ -150,8 +150,8 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
 
         {/* Error Alert */}
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+          <div className="mb-4 p-3 rounded-xl bg-travel-error-soft border border-travel text-xs flex items-start gap-2 font-medium">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="leading-snug">{error}</div>
           </div>
         )}

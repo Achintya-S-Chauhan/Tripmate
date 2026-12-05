@@ -3,6 +3,8 @@ import {
   Compass,
   Map,
   ShieldCheck,
+  ShieldAlert,
+  Users,
   BarChart3,
   Bookmark,
   Settings,
@@ -23,13 +25,20 @@ export default function Sidebar() {
     setIsSidebarCollapsed,
     journeys,
     savedPlaces,
+    dangerZones,
+    travelGroups,
+    pendingGroupInvites,
     user,
     isAuthenticated,
     openAuthModal,
     logoutUser,
   } = useApp();
 
-  // 5 Core Navigation Pillars
+  const personalPlacesCount = (savedPlaces || []).filter((p) => p.placeType !== 'safe_zone' && !p.isSafeZone).length;
+  const activeDangerCount = (dangerZones || []).filter((d) => d.active !== false).length;
+  const groupBadgeCount = pendingGroupInvites?.length ? `${pendingGroupInvites.length} inv` : (travelGroups?.length || 0);
+
+  // Core Navigation Pillars
   const navItems = [
     {
       id: 'overview',
@@ -45,25 +54,37 @@ export default function Sidebar() {
       description: 'Trip collection & multi-leg itineraries',
     },
     {
-      id: 'insights',
-      label: 'Travel Insights',
-      icon: BarChart3,
-      description: 'Distance, modality & eco analytics',
+      id: 'safety-map',
+      label: 'Safety Map',
+      icon: ShieldAlert,
+      badge: activeDangerCount > 0 ? activeDangerCount : undefined,
+      description: 'Safe zones, danger zones & alerts',
     },
     {
-      id: 'safety',
-      label: 'Safety Center',
-      icon: ShieldCheck,
-      badge: 'Protected',
-      badgeColor: 'sage',
-      description: 'Emergency console & ICE contacts',
+      id: 'groups',
+      label: 'Travel Groups',
+      icon: Users,
+      badge: groupBadgeCount || 0,
+      description: 'Group chat, invites & consent sharing',
     },
     {
       id: 'saved-places',
       label: 'Saved Places',
       icon: Bookmark,
-      badge: savedPlaces?.length || 0,
-      description: 'Waypoints & safe geofences',
+      badge: personalPlacesCount,
+      description: 'Personal bookmarks & discovery',
+    },
+    {
+      id: 'insights',
+      label: 'Travel Insights',
+      icon: BarChart3,
+      description: 'Distance, expenses & eco analytics',
+    },
+    {
+      id: 'safety',
+      label: 'Emergency & Guides',
+      icon: ShieldCheck,
+      description: '112 / 139 / 108 helplines & SOS',
     },
   ];
 
@@ -204,7 +225,7 @@ export default function Sidebar() {
                 <button
                   type="button"
                   onClick={logoutUser}
-                  className="p-1.5 text-travel-secondary hover:text-rose-400 rounded-lg hover:bg-travel-card transition"
+                  className="p-1.5 text-travel-secondary hover:text-travel-error rounded-lg hover:bg-travel-card transition"
                   title="Sign Out"
                   aria-label="Sign Out"
                 >

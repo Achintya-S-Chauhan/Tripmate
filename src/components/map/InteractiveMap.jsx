@@ -38,6 +38,10 @@ export default function InteractiveMap({
   places = [],
   savedZones = [],
   dangerZones: propDangerZones = null,
+  recentAlerts = [],
+  groupMemberMarkers = [],
+  visibleLayers: propVisibleLayers = null,
+  focusTarget = null,
   onSimulateGeofence = null,
   onSimulateDangerEntry = null,
   center = null,
@@ -52,7 +56,31 @@ export default function InteractiveMap({
   const dangerZones = propDangerZones || appContext?.dangerZones || [];
   const evaluateDangerZones = appContext?.evaluateDangerZones;
   const simulateDangerZoneEntry = onSimulateDangerEntry || appContext?.simulateDangerZoneEntry;
+  const activeDangerBreaches = appContext?.activeDangerBreaches || [];
   const activeDangerBreach = appContext?.activeDangerBreach;
+  const breachedZoneIdsKey = activeDangerBreaches
+    .map((b) => `${b.zoneId || b.zone?.id}:${b.status}`)
+    .sort()
+    .join(',');
+  const reportLiveGpsUpdate = appContext?.reportLiveGpsUpdate;
+  const trackingResetNonce = appContext?.trackingResetNonce || 0;
+
+  const visibleLayers = useMemo(
+    () => ({
+      safeZones: propVisibleLayers?.safeZones !== false,
+      dangerZones: propVisibleLayers?.dangerZones !== false,
+      recentAlerts: propVisibleLayers?.recentAlerts !== false,
+      liveLocation: propVisibleLayers?.liveLocation !== false,
+      route: propVisibleLayers?.route !== false,
+    }),
+    [
+      propVisibleLayers?.safeZones,
+      propVisibleLayers?.dangerZones,
+      propVisibleLayers?.recentAlerts,
+      propVisibleLayers?.liveLocation,
+      propVisibleLayers?.route,
+    ]
+  );
 
   // Map Container & Instance Refs
   const mapContainerRef = useRef(null);
@@ -66,6 +94,8 @@ export default function InteractiveMap({
   const placesLayerRef = useRef(null);
   const zonesLayerRef = useRef(null);
   const dangerZonesLayerRef = useRef(null);
+  const recentAlertsLayerRef = useRef(null);
+  const groupMembersLayerRef = useRef(null);
   const currentLocationLayerRef = useRef(null);
   const liveLocationLayerRef = useRef(null);
 
@@ -80,6 +110,8 @@ export default function InteractiveMap({
   // UI State
   const [mapError, setMapError] = useState(false);
   const [mapTileSource, setMapTileSource] = useState('osm'); // 'osm' | 'voyager'
+  const [voyagerUnavailable, setVoyagerUnavailable] = useState(false);
+  const activeTileSourceRef = useRef('osm');
   const [mapViewMode, setMapViewMode] = useState('leaflet'); // 'leaflet' | 'schematic'
   const [selectedWaypoint, setSelectedWaypoint] = useState(null);
 
@@ -152,14 +184,16 @@ export default function InteractiveMap({
       placesLayerRef.current = L.layerGroup().addTo(map);
       zonesLayerRef.current = L.layerGroup().addTo(map);
       dangerZonesLayerRef.current = L.layerGroup().addTo(map);
+      recentAlertsLayerRef.current = L.layerGroup().addTo(map);
+      groupMembersLayerRef.current = L.layerGroup().addTo(map);
       currentLocationLayerRef.current = L.layerGroup().addTo(map);
       liveLocationLayerRef.current = L.layerGroup().addTo(map);
 
-      // Initialize OpenStreetMap or Voyager tile layer
+      // Initialize Standard OpenStreetMap or CARTO Voyager tile layer (without watermarked retina suffix)
       const tileUrl =
         mapTileSource === 'osm'
           ? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-          : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+          : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
 
       const tileAttribution =
         mapTileSource === 'osm'
@@ -171,6 +205,13 @@ export default function InteractiveMap({
         subdomains: mapTileSource === 'osm' ? 'abc' : 'abcd',
         attribution: tileAttribution,
       }).addTo(map);
+
+      tileLayer.on('tileerror', () => {
+        if (activeTileSourceRef.current === 'voyager') {
+          setVoyagerUnavailable(true);
+          setMapTileSource('osm');
+        }
+      });
 
       tileLayerRef.current = tileLayer;
 
@@ -213,6 +254,9 @@ export default function InteractiveMap({
         staysLayerRef.current = null;
         placesLayerRef.current = null;
         zonesLayerRef.current = null;
+        dangerZonesLayerRef.current = null;
+        recentAlertsLayerRef.current = null;
+        groupMembersLayerRef.current = null;
         currentLocationLayerRef.current = null;
         liveLocationLayerRef.current = null;
         liveMarkerRef.current = null;
@@ -227,16 +271,45 @@ export default function InteractiveMap({
   }, [mapViewMode]);
 
   // =========================================================================
-  // 2. SEAMLESS TILE SOURCE SWITCHING (NO MAP REMOUNT)
+  // 2. SEAMLESS TILE SOURCE SWITCHING & INDEPENDENT LAYER VISIBILITY TOGGLES
   // =========================================================================
   useEffect(() => {
+    activeTileSourceRef.current = mapTileSource;
     if (!mapInstanceRef.current || !tileLayerRef.current) return;
     const tileUrl =
       mapTileSource === 'osm'
         ? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-        : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+        : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
     tileLayerRef.current.setUrl(tileUrl);
   }, [mapTileSource]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || mapViewMode !== 'leaflet') return;
+
+    const toggleLayer = (ref, visible) => {
+      if (!ref.current) return;
+      if (visible && !map.hasLayer(ref.current)) map.addLayer(ref.current);
+      if (!visible && map.hasLayer(ref.current)) map.removeLayer(ref.current);
+    };
+
+    toggleLayer(zonesLayerRef, visibleLayers.safeZones);
+    toggleLayer(dangerZonesLayerRef, visibleLayers.dangerZones);
+    toggleLayer(recentAlertsLayerRef, visibleLayers.recentAlerts);
+    toggleLayer(liveLocationLayerRef, visibleLayers.liveLocation);
+    toggleLayer(waypointsLayerRef, visibleLayers.route);
+    toggleLayer(routeLayerRef, visibleLayers.route);
+    toggleLayer(staysLayerRef, visibleLayers.route);
+    toggleLayer(placesLayerRef, visibleLayers.route);
+  }, [visibleLayers, mapViewMode]);
+
+  // Smooth pan when caller focuses a specific alert or zone from Recent Alerts
+  useEffect(() => {
+    if (!focusTarget?.coords || focusTarget.coords.length !== 2) return;
+    if (mapInstanceRef.current && mapViewMode === 'leaflet') {
+      mapInstanceRef.current.flyTo(focusTarget.coords, focusTarget.zoom || 15, { duration: 0.9 });
+    }
+  }, [focusTarget, mapViewMode]);
 
   // =========================================================================
   // 3. WAYPOINTS, ROUTES, STAYS, PLACES & ZONES (ISOLATED FROM GPS)
@@ -252,6 +325,8 @@ export default function InteractiveMap({
     placesLayerRef.current?.clearLayers();
     zonesLayerRef.current?.clearLayers();
     dangerZonesLayerRef.current?.clearLayers();
+    recentAlertsLayerRef.current?.clearLayers();
+    groupMembersLayerRef.current?.clearLayers();
     currentLocationLayerRef.current?.clearLayers();
 
     const boundsLatLngs = [];
@@ -327,24 +402,24 @@ export default function InteractiveMap({
       const popupContent = `
         <div style="min-width: 190px; padding: 4px;">
           <div style="font-size: 10px; text-transform: uppercase; color: ${
-            isOrigin ? '#8FB99A' : isDestination ? '#DCE9DF' : '#C7795B'
+            isOrigin ? 'var(--accent-primary)' : isDestination ? 'var(--color-success)' : 'var(--accent-secondary)'
           }; font-weight: 800; letter-spacing: 0.05em; margin-bottom: 2px;">
             ${role.toUpperCase()} • Stop #${index + 1}
           </div>
-          <div style="font-size: 13px; font-weight: 700; color: #ffffff; margin-bottom: 4px;">
+          <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">
             ${wp.title}
           </div>
           ${
             wp.time
-              ? `<div style="font-size: 11px; color: #94a3b8; margin-bottom: 3px;">🕒 Planned: ${wp.time}</div>`
+              ? `<div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 3px;">Planned: ${wp.time}</div>`
               : ''
           }
           ${
             wp.notes
-              ? `<div style="font-size: 11px; color: #cbd5e1; background: #1e293b; padding: 4px 8px; border-radius: 6px; margin-top: 4px; border: 1px solid #334155;">${wp.notes}</div>`
+              ? `<div style="font-size: 11px; color: var(--text-secondary); background: var(--bg-subtle); padding: 4px 8px; border-radius: 6px; margin-top: 4px; border: 1px solid var(--border-subtle);">${wp.notes}</div>`
               : ''
           }
-          <div style="font-size: 10px; font-mono; color: #64748b; margin-top: 5px;">
+          <div style="font-size: 10px; font-variant-numeric: tabular-nums; color: var(--text-muted); margin-top: 5px;">
             Coords: ${wp.coords[0].toFixed(4)}, ${wp.coords[1].toFixed(4)}
           </div>
         </div>
@@ -401,10 +476,10 @@ export default function InteractiveMap({
 
         stayMarker.bindPopup(`
           <div style="min-width: 170px; padding: 2px;">
-            <div style="font-size: 9px; text-transform: uppercase; color: #a5b4fc; font-weight: 800; margin-bottom: 2px;">ACCOMMODATION</div>
-            <div style="font-size: 13px; font-weight: 700; color: white;">${stay.name}</div>
-            ${stay.address ? `<div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">${stay.address}</div>` : ''}
-            ${stay.totalPrice ? `<div style="font-size: 11px; color: #34d399; font-weight: 700; margin-top: 4px;">${stay.currency || 'USD'} ${stay.totalPrice}</div>` : ''}
+            <div style="font-size: 9px; text-transform: uppercase; color: var(--accent-secondary); font-weight: 800; margin-bottom: 2px;">ACCOMMODATION</div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">${stay.name}</div>
+            ${stay.address ? `<div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">${stay.address}</div>` : ''}
+            ${stay.totalPrice ? `<div style="font-size: 11px; color: var(--color-success); font-weight: 700; margin-top: 4px;">${stay.currency || 'USD'} ${stay.totalPrice}</div>` : ''}
           </div>
         `);
       });
@@ -433,10 +508,10 @@ export default function InteractiveMap({
 
         placeMarker.bindPopup(`
           <div style="min-width: 170px; padding: 2px;">
-            <div style="font-size: 9px; text-transform: uppercase; color: #fde68a; font-weight: 800; margin-bottom: 2px;">${(place.category || 'PLACE').toUpperCase()}</div>
-            <div style="font-size: 13px; font-weight: 700; color: white;">${place.title}</div>
-            ${place.address ? `<div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">${place.address}</div>` : ''}
-            ${place.visitTime ? `<div style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">Time: ${place.visitTime}</div>` : ''}
+            <div style="font-size: 9px; text-transform: uppercase; color: var(--accent-primary); font-weight: 800; margin-bottom: 2px;">${(place.category || 'PLACE').toUpperCase()}</div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">${place.title}</div>
+            ${place.address ? `<div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">${place.address}</div>` : ''}
+            ${place.visitTime ? `<div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Time: ${place.visitTime}</div>` : ''}
           </div>
         `);
       });
@@ -515,38 +590,38 @@ export default function InteractiveMap({
               <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: ${zoneColor}; letter-spacing: 0.05em;">
                 ${zone.category} • Safe Perimeter
               </span>
-              <span style="font-size: 9px; font-family: monospace; background: ${
-                isInside ? '#065f46' : '#334155'
-              }; color: ${isInside ? '#6ee7b7' : '#94a3b8'}; padding: 2px 6px; border-radius: 4px; font-weight: bold;">
+              <span style="font-size: 9px; font-family: inherit; background: ${
+                isInside ? 'var(--color-success-bg)' : 'var(--bg-subtle)'
+              }; color: ${isInside ? 'var(--color-success)' : 'var(--text-secondary)'}; padding: 2px 6px; border-radius: 4px; font-weight: 700; border: 1px solid var(--border-subtle);">
                 ${isInside ? '● INSIDE ZONE' : '○ OUTSIDE ZONE'}
               </span>
             </div>
-            <div style="font-size: 13px; font-weight: 800; color: #ffffff; margin-bottom: 4px;">
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">
               ${zone.name}
             </div>
-            <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">
-              📍 ${zone.address || zone.city || 'Saved Location'} • Radius: <strong>${radius}m</strong>
+            <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 6px;">
+              ${zone.address || zone.city || 'Saved Location'} • Radius: <strong>${radius}m</strong>
             </div>
             ${
               zone.notes
-                ? `<div style="font-size: 11px; color: #cbd5e1; background: #1e293b; padding: 5px 8px; border-radius: 6px; margin-bottom: 8px; border: 1px solid #334155;">"${zone.notes}"</div>`
+                ? `<div style="font-size: 11px; color: var(--text-secondary); background: var(--bg-subtle); padding: 5px 8px; border-radius: 6px; margin-bottom: 8px; border: 1px solid var(--border-subtle);">"${zone.notes}"</div>`
                 : ''
             }
-            <div style="font-size: 10px; font-mono; color: #64748b; margin-bottom: 6px;">
+            <div style="font-size: 10px; font-variant-numeric: tabular-nums; color: var(--text-muted); margin-bottom: 6px;">
               Lat: ${zoneCoords[0].toFixed(4)}, Lng: ${zoneCoords[1].toFixed(4)}
             </div>
             ${
               onSimulateGeofence
                 ? `
-              <div style="display: flex; gap: 6px; padding-top: 4px; border-top: 1px solid #334155;">
+              <div style="display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border-subtle);">
                 <button data-action="simulate-entry" data-zone-id="${
                   zone.id || zone._id
-                }" style="flex: 1; padding: 5px 8px; border-radius: 6px; background: #244C3A; color: #ffffff; font-size: 11px; font-weight: 700; border: none; cursor: pointer;">
+                }" style="flex: 1; padding: 6px 8px; border-radius: 6px; background: var(--accent-primary); color: var(--accent-primary-fg); font-size: 11px; font-weight: 700; border: none; cursor: pointer;">
                   Simulate Entry
                 </button>
                 <button data-action="simulate-exit" data-zone-id="${
                   zone.id || zone._id
-                }" style="flex: 1; padding: 5px 8px; border-radius: 6px; background: #334155; color: #e2e8f0; font-size: 11px; font-weight: 700; border: none; cursor: pointer;">
+                }" style="flex: 1; padding: 6px 8px; border-radius: 6px; background: var(--bg-subtle); color: var(--text-primary); font-size: 11px; font-weight: 600; border: 1px solid var(--border-subtle); cursor: pointer;">
                   Simulate Exit
                 </button>
               </div>
@@ -558,42 +633,13 @@ export default function InteractiveMap({
 
         zoneMarker.bindPopup(zonePopupHtml);
       });
-
-      // Simulation delegation
-      map.on('popupopen', (e) => {
-        const popupContainer = e.popup?._container;
-        if (!popupContainer) return;
-        const entryBtn = popupContainer.querySelector('[data-action="simulate-entry"]');
-        const exitBtn = popupContainer.querySelector('[data-action="simulate-exit"]');
-        const dangerBtn = popupContainer.querySelector('[data-action="simulate-danger-entry"]');
-        if (entryBtn) {
-          entryBtn.onclick = () => {
-            const zid = entryBtn.getAttribute('data-zone-id');
-            if (onSimulateGeofence) onSimulateGeofence(zid, 'ENTRY');
-            map.closePopup();
-          };
-        }
-        if (exitBtn) {
-          exitBtn.onclick = () => {
-            const zid = exitBtn.getAttribute('data-zone-id');
-            if (onSimulateGeofence) onSimulateGeofence(zid, 'EXIT');
-            map.closePopup();
-          };
-        }
-        if (dangerBtn) {
-          dangerBtn.onclick = () => {
-            const dzId = dangerBtn.getAttribute('data-danger-id');
-            if (simulateDangerZoneEntry) simulateDangerZoneEntry(dzId);
-            map.closePopup();
-          };
-        }
-      });
     }
 
     // 6. Monitored Danger Zones (Hazard perimeters with amber/crimson hatching & distinct marker)
     if (dangerZones && dangerZones.length > 0) {
       dangerZones.forEach((zone) => {
         if (!zone.isActive) return;
+        const zoneId = zone.id || zone._id;
         const zoneCoords = zone.coords && zone.coords.length === 2
           ? zone.coords
           : zone.lat != null && zone.lng != null
@@ -604,7 +650,9 @@ export default function InteractiveMap({
         boundsLatLngs.push(zoneCoords);
 
         const radius = zone.radiusMeters || 300;
-        const isBreached = activeDangerBreach && activeDangerBreach.zone.id === zone.id;
+        const isBreached =
+          activeDangerBreaches.some((b) => (b.zoneId || b.zone?.id) === zoneId) ||
+          (activeDangerBreach && (activeDangerBreach.zone?.id || activeDangerBreach.zone?._id) === zoneId);
 
         // Circle perimeter with red/amber styling
         L.circle(zoneCoords, {
@@ -652,25 +700,25 @@ export default function InteractiveMap({
         const hazardPopupHtml = `
           <div style="min-width: 220px; padding: 4px;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-              <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #ef4444; letter-spacing: 0.05em;">
-                ⚠️ HAZARD PERIMETER
+              <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: var(--color-error); letter-spacing: 0.05em;">
+                HAZARD PERIMETER
               </span>
-              <span style="font-size: 9px; font-family: monospace; background: #7f1d1d; color: #fecaca; padding: 2px 6px; border-radius: 4px; font-weight: bold;">
+              <span style="font-size: 9px; background: var(--color-error-bg); color: var(--color-error); padding: 2px 6px; border-radius: 4px; font-weight: 700; border: 1px solid var(--border-subtle);">
                 ${zone.hazardType || 'Hazard Zone'}
               </span>
             </div>
-            <div style="font-size: 13px; font-weight: 800; color: #ffffff; margin-bottom: 3px;">
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 3px;">
               ${zone.name}
             </div>
-            <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">
+            <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 6px;">
               Perimeter: <strong>${radius}m radius</strong>
             </div>
-            ${zone.notes ? `<div style="font-size: 11px; color: #fecaca; background: #450a0a; padding: 5px 8px; border-radius: 6px; margin-bottom: 8px; border: 1px solid #7f1d1d;">${zone.notes}</div>` : ''}
+            ${zone.notes ? `<div style="font-size: 11px; color: var(--color-error); background: var(--color-error-bg); padding: 5px 8px; border-radius: 6px; margin-bottom: 8px; border: 1px solid var(--border-subtle);">${zone.notes}</div>` : ''}
             <button
               type="button"
               data-action="simulate-danger-entry"
               data-danger-id="${zone.id}"
-              style="width: 100%; padding: 6px 10px; background: #dc2626; color: #ffffff; border: none; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer;"
+              style="width: 100%; padding: 6px 10px; background: var(--color-error); color: #ffffff; border: none; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer;"
             >
               Simulate GPS Entry (Test 60s Timer)
             </button>
@@ -678,6 +726,95 @@ export default function InteractiveMap({
         `;
 
         hazardMarker.bindPopup(hazardPopupHtml);
+      });
+    }
+
+    // 6B. Recently Alerted Danger Areas Layer (Real account events with coordinates)
+    if (Array.isArray(recentAlerts) && recentAlerts.length > 0 && recentAlertsLayerRef.current) {
+      const seenAlertCoords = new Set();
+      recentAlerts.forEach((evt) => {
+        const c = Array.isArray(evt.coords) && evt.coords.length === 2 ? evt.coords : null;
+        if (!c || isNaN(c[0]) || isNaN(c[1])) return;
+        const coordKey = `${evt.placeId || evt.placeName}_${Number(c[0]).toFixed(4)}_${Number(c[1]).toFixed(4)}`;
+        if (seenAlertCoords.has(coordKey)) return;
+        seenAlertCoords.add(coordKey);
+
+        const isEsc = evt.eventType === 'ESCALATION_TRIGGERED' || evt.eventType === 'SOS_ACTIVATED';
+        const alertColor = isEsc ? '#e11d48' : '#d97706';
+
+        L.circle(c, {
+          radius: Math.max(120, Number(evt.radiusMeters) || 250),
+          color: alertColor,
+          fillColor: alertColor,
+          fillOpacity: 0.14,
+          weight: 2,
+          dashArray: '3, 5',
+        }).addTo(recentAlertsLayerRef.current);
+
+        const alertMarker = L.circleMarker(c, {
+          radius: 7,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: alertColor,
+          fillOpacity: 0.95,
+        }).addTo(recentAlertsLayerRef.current);
+
+        alertMarker.bindPopup(`
+          <div style="min-width: 190px; padding: 3px;">
+            <div style="font-size: 9px; font-weight: 800; color: ${alertColor}; text-transform: uppercase; letter-spacing: 0.05em;">
+              RECENT ALERT • ${(evt.eventType || 'EVENT').replace(/_/g, ' ')}
+            </div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-top: 2px;">
+              ${evt.placeName || 'Alert Area'}
+            </div>
+            <div style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
+              ${evt.timestamp || 'Recent'}
+            </div>
+          </div>
+        `);
+      });
+    }
+
+    // 6C. Opted-in Travel Group Member Pins (Strictly consented members only)
+    if (Array.isArray(groupMemberMarkers) && groupMemberMarkers.length > 0 && groupMembersLayerRef.current) {
+      groupMemberMarkers.forEach((gm) => {
+        if (!Number.isFinite(gm.lat) || !Number.isFinite(gm.lng)) return;
+        const gmHtml = `
+          <div style="display:flex;align-items:center;gap:5px;padding:4px 8px;border-radius:9999px;background:var(--accent-primary);color:var(--accent-primary-fg);font-size:11px;font-weight:700;border:2px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.35);white-space:nowrap;">
+            <span>${(gm.name || 'Member').split(' ')[0]}</span>
+            ${gm.isStale ? '<span style="font-size:9px;opacity:0.85;">(stale)</span>' : ''}
+          </div>
+        `;
+        const gmMarker = L.marker([gm.lat, gm.lng], {
+          icon: L.divIcon({
+            html: gmHtml,
+            className: 'group-member-marker',
+            iconSize: [96, 26],
+            iconAnchor: [48, 13],
+          }),
+        }).addTo(groupMembersLayerRef.current);
+
+        const freshnessText =
+          gm.ageSeconds != null
+            ? gm.ageSeconds < 60
+              ? `Updated ${gm.ageSeconds}s ago`
+              : `Updated ${Math.floor(gm.ageSeconds / 60)}m ago`
+            : 'Shared position';
+
+        gmMarker.bindPopup(`
+          <div style="min-width: 180px; padding: 3px;">
+            <div style="font-size: 10px; font-weight: 800; color: var(--accent-primary); text-transform: uppercase;">
+              GROUP MEMBER LOCATION
+            </div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-top: 2px;">
+              ${gm.name}
+            </div>
+            <div style="font-size: 11px; color: ${gm.isStale ? 'var(--color-warning)' : 'var(--color-success)'}; font-weight: 600; margin-top: 3px;">
+              ${freshnessText}${gm.isStale ? ' (Not live)' : ''}
+            </div>
+            ${gm.accuracy ? `<div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">Accuracy: ±${gm.accuracy}m</div>` : ''}
+          </div>
+        `);
       });
     }
 
@@ -701,12 +838,12 @@ export default function InteractiveMap({
 
       const currentMarker = L.marker(currentLocation.coords, { icon: radarIcon }).addTo(currentLocationLayerRef.current);
       currentMarker.bindPopup(`
-        <div style="font-size: 13px; font-weight: 700; color: #8FB99A;">
-          📍 Reported Expedition Position
-          <div style="font-size: 11px; color: #cbd5e1; font-weight: 400; margin-top: 2px;">
+        <div style="font-size: 13px; font-weight: 700; color: var(--accent-primary);">
+          Reported Expedition Position
+          <div style="font-size: 11px; color: var(--text-primary); font-weight: 500; margin-top: 2px;">
             ${currentLocation.name || 'Waymark'}
           </div>
-          <div style="font-size: 10px; color: #94a3b8; margin-top: 4px;">
+          <div style="font-size: 10px; color: var(--text-muted); margin-top: 4px;">
             Updated: ${currentLocation.updatedAgo || 'Active'}
           </div>
         </div>
@@ -727,7 +864,49 @@ export default function InteractiveMap({
         map.setView(boundsLatLngs[0], 14);
       }
     }
-  }, [waypoints, routeGeometry, stays, places, savedZones, dangerZones, activeDangerBreach, currentLocation, mapViewMode, onSimulateGeofence, simulateDangerZoneEntry]);
+
+    // Attach popup action delegation cleanly with cleanup (supports both Safe Zones and Danger Zones)
+    const handlePopupOpen = (e) => {
+      const popupContainer = e.popup?._container;
+      if (!popupContainer) return;
+      const entryBtn = popupContainer.querySelector('[data-action="simulate-entry"]');
+      const exitBtn = popupContainer.querySelector('[data-action="simulate-exit"]');
+      const dangerBtn = popupContainer.querySelector('[data-action="simulate-danger-entry"]');
+      if (entryBtn) {
+        entryBtn.onclick = () => {
+          const zid = entryBtn.getAttribute('data-zone-id');
+          if (onSimulateGeofence) onSimulateGeofence(zid, 'ENTRY');
+          map.closePopup();
+        };
+      }
+      if (exitBtn) {
+        exitBtn.onclick = () => {
+          const zid = exitBtn.getAttribute('data-zone-id');
+          if (onSimulateGeofence) onSimulateGeofence(zid, 'EXIT');
+          map.closePopup();
+        };
+      }
+      if (dangerBtn) {
+        dangerBtn.onclick = () => {
+          const dzId = dangerBtn.getAttribute('data-danger-id');
+          if (simulateDangerZoneEntry) simulateDangerZoneEntry(dzId);
+          map.closePopup();
+        };
+      }
+    };
+
+    map.on('popupopen', handlePopupOpen);
+    return () => {
+      map.off('popupopen', handlePopupOpen);
+    };
+  }, [waypoints, routeGeometry, stays, places, savedZones, dangerZones, recentAlerts, groupMemberMarkers, breachedZoneIdsKey, currentLocation, mapViewMode, onSimulateGeofence, simulateDangerZoneEntry]);
+
+  // Stop live tracking immediately when user logs out, changes accounts, or resets tracking in context
+  useEffect(() => {
+    if (trackingResetNonce > 0) {
+      setIsLiveTracking(false);
+    }
+  }, [trackingResetNonce]);
 
   // =========================================================================
   // 4. ROBUST LIVE GEOLOCATION WATCHER (SINGLE WATCHER, SMOOTH UPDATES)
@@ -750,6 +929,9 @@ export default function InteractiveMap({
       setGpsStatus('idle');
       setGpsError(null);
       setLiveGps(null);
+      if (reportLiveGpsUpdate) {
+        reportLiveGpsUpdate({ isTracking: false, gpsStatus: 'idle', liveGps: null, gpsError: null });
+      }
       return;
     }
 
@@ -758,6 +940,14 @@ export default function InteractiveMap({
       setGpsStatus('unavailable');
       setGpsError('Geolocation is not supported by your browser.');
       setIsLiveTracking(false);
+      if (reportLiveGpsUpdate) {
+        reportLiveGpsUpdate({
+          isTracking: false,
+          gpsStatus: 'unavailable',
+          liveGps: null,
+          gpsError: 'Geolocation is not supported by your browser.',
+        });
+      }
       return;
     }
 
@@ -769,6 +959,9 @@ export default function InteractiveMap({
 
     setGpsStatus('waiting');
     setGpsError(null);
+    if (reportLiveGpsUpdate) {
+      reportLiveGpsUpdate({ isTracking: true, gpsStatus: 'waiting', gpsError: null });
+    }
     isFirstFixRef.current = true;
 
     const onGpsSuccess = (pos) => {
@@ -782,12 +975,14 @@ export default function InteractiveMap({
       // Filter wild readings with accuracy > 5000m
       if (accuracy > 5000) {
         setGpsStatus('low_accuracy');
+        if (reportLiveGpsUpdate) {
+          reportLiveGpsUpdate({ isTracking: true, gpsStatus: 'low_accuracy' });
+        }
         return;
       }
 
-      const isLowAcc = accuracy > 150;
-      setGpsStatus(isLowAcc ? 'low_accuracy' : 'acquired');
-      setLiveGps({
+      const isLowAcc = accuracy > 100;
+      const gpsFix = {
         lat,
         lng,
         coords: [lat, lng],
@@ -795,9 +990,19 @@ export default function InteractiveMap({
         heading: heading != null ? Math.round(heading) : null,
         speed: speed != null ? Math.round(speed * 3.6) : null,
         timestamp: pos.timestamp,
-      });
+      };
+      setGpsStatus(isLowAcc ? 'low_accuracy' : 'acquired');
+      setLiveGps(gpsFix);
+      if (reportLiveGpsUpdate) {
+        reportLiveGpsUpdate({
+          isTracking: true,
+          gpsStatus: isLowAcc ? 'low_accuracy' : 'acquired',
+          liveGps: gpsFix,
+          gpsError: null,
+        });
+      }
 
-      // Real Danger-Zone Geofencing evaluation
+      // Real Danger-Zone Geofencing evaluation (applies MAX_GEOFENCE_ACCURACY_METERS & tolerance)
       if (evaluateDangerZones) {
         evaluateDangerZones([lat, lng], accuracy);
       }
@@ -827,16 +1032,16 @@ export default function InteractiveMap({
 
         marker.bindPopup(`
           <div style="min-width: 180px; padding: 4px;">
-            <div style="font-size: 10px; font-weight: 800; color: #8FB99A; text-transform: uppercase; margin-bottom: 2px;">
-              📡 Live Device Location
+            <div style="font-size: 10px; font-weight: 800; color: var(--accent-primary); text-transform: uppercase; margin-bottom: 2px;">
+              Live Device Location
             </div>
-            <div style="font-size: 13px; font-weight: 700; color: #ffffff;">
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">
               You are here
             </div>
-            <div style="font-size: 11px; color: #cbd5e1; font-mono; margin-top: 4px;">
+            <div style="font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-top: 4px;">
               ${lat.toFixed(5)}°N, ${lng.toFixed(5)}°E
             </div>
-            <div style="font-size: 10px; color: #a6b0a5; margin-top: 2px;">
+            <div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">
               GPS Accuracy: ±${Math.round(accuracy)}m
             </div>
           </div>
@@ -849,16 +1054,16 @@ export default function InteractiveMap({
         if (popup && popup.isOpen()) {
           popup.setContent(`
             <div style="min-width: 180px; padding: 4px;">
-              <div style="font-size: 10px; font-weight: 800; color: #8FB99A; text-transform: uppercase; margin-bottom: 2px;">
-                📡 Live Device Location
+              <div style="font-size: 10px; font-weight: 800; color: var(--accent-primary); text-transform: uppercase; margin-bottom: 2px;">
+                Live Device Location
               </div>
-              <div style="font-size: 13px; font-weight: 700; color: #ffffff;">
+              <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">
                 You are here
               </div>
-              <div style="font-size: 11px; color: #cbd5e1; font-mono; margin-top: 4px;">
+              <div style="font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-top: 4px;">
                 ${lat.toFixed(5)}°N, ${lng.toFixed(5)}°E
               </div>
-              <div style="font-size: 10px; color: #a6b0a5; margin-top: 2px;">
+              <div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">
                 GPS Accuracy: ±${Math.round(accuracy)}m
               </div>
             </div>
@@ -907,6 +1112,17 @@ export default function InteractiveMap({
       }
       setGpsStatus(status);
       setGpsError(msg);
+      if (reportLiveGpsUpdate) {
+        reportLiveGpsUpdate({
+          isTracking: status === 'timeout',
+          gpsStatus: status,
+          gpsError: msg,
+          ...(status !== 'timeout' ? { liveGps: null } : {}),
+        });
+      }
+      if (status === 'denied') {
+        setIsLiveTracking(false);
+      }
     };
 
     // Exactly one single watcher registered
@@ -1053,16 +1269,16 @@ export default function InteractiveMap({
       const pin = L.marker([result.lat, result.lng], { icon: searchDivIcon }).addTo(map);
       pin.bindPopup(`
         <div style="min-width: 180px; padding: 4px;">
-          <div style="font-size: 10px; font-weight: 800; color: #8FB99A; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px;">
+          <div style="font-size: 10px; font-weight: 800; color: var(--accent-primary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px;">
             Geocoded Location
           </div>
-          <div style="font-size: 13px; font-weight: 700; color: #ffffff; margin-bottom: 4px;">
+          <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">
             ${result.name}
           </div>
-          <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">
+          <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 6px;">
             ${result.displayName}
           </div>
-          <div style="font-size: 10px; font-mono; color: #cbd5e1; background: #1e293b; padding: 3px 6px; border-radius: 4px;">
+          <div style="font-size: 10px; font-variant-numeric: tabular-nums; color: var(--text-primary); background: var(--bg-subtle); padding: 3px 6px; border-radius: 4px; border: 1px solid var(--border-subtle);">
             Lat: ${result.lat.toFixed(4)}, Lng: ${result.lng.toFixed(4)}
           </div>
         </div>
@@ -1077,20 +1293,21 @@ export default function InteractiveMap({
   };
 
   return (
-    <div className="relative w-full rounded-2xl overflow-hidden border border-travel bg-travel-card shadow-xl group">
-      {/* Top Map Control Bar */}
-      <div className="absolute top-3 left-3 right-3 z-[400] flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        {/* Left: Destination & Stops Pill */}
-        <div className="pointer-events-auto bg-travel-card/95 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-travel shadow-lg flex items-center gap-2 text-xs font-semibold text-travel-secondary">
-          <Navigation className="w-3.5 h-3.5 text-travel-accent shrink-0" />
-          <span className="truncate max-w-[160px] sm:max-w-xs">{destinationTitle}</span>
-          <span className="hidden sm:inline-block text-[10px] bg-travel-accent-soft text-travel-accent px-1.5 py-0.5 rounded font-mono">
-            {waypoints.length} Stop{waypoints.length === 1 ? '' : 's'}
-          </span>
-        </div>
+    <div className="relative w-full rounded-2xl overflow-hidden border border-travel bg-travel-card shadow-travel-card group">
+      {/* Top Overlay Stack: Map Control Bar + Live GPS Telemetry Banner */}
+      <div className="absolute top-3 left-3 right-3 z-[400] flex flex-col gap-2 pointer-events-none">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Left: Destination & Stops Pill */}
+          <div className="pointer-events-auto bg-travel-card/95 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-travel shadow-travel-card flex items-center gap-2 text-xs font-semibold text-travel-primary">
+            <Navigation className="w-3.5 h-3.5 text-travel-accent shrink-0" />
+            <span className="truncate max-w-[140px] sm:max-w-xs">{destinationTitle}</span>
+            <span className="hidden sm:inline-block text-[10px] bg-travel-accent-soft text-travel-accent px-1.5 py-0.5 rounded tabular-nums-clean">
+              {waypoints.length} Stop{waypoints.length === 1 ? '' : 's'}
+            </span>
+          </div>
 
-        {/* Right Controls: Search, Live GPS, Follow Toggle, Tile Switcher */}
-        <div className="pointer-events-auto flex items-center gap-1.5">
+          {/* Right Controls: Search, Live GPS, Follow Toggle, Tile Switcher */}
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           {/* Geocoding Search Toggle */}
           <div className="relative">
             <div className="flex items-center bg-travel-card/95 backdrop-blur-md rounded-xl border border-travel shadow-lg p-1">
@@ -1211,7 +1428,8 @@ export default function InteractiveMap({
               <button
                 type="button"
                 onClick={handleToggleLiveTracking}
-                className="p-1 rounded-lg text-travel-muted hover:text-rose-400 hover:bg-travel-subtle transition"
+                aria-label="Turn off live GPS tracking"
+                className="p-1 rounded-lg text-travel-muted hover:text-travel-error hover:bg-travel-subtle transition"
                 title="Turn off live GPS tracking"
               >
                 <X className="w-3 h-3" />
@@ -1220,288 +1438,519 @@ export default function InteractiveMap({
           )}
 
           {/* Tile Source & Mode Selector */}
-          <div className="pointer-events-auto bg-travel-card/95 backdrop-blur-md p-1 rounded-xl border border-travel shadow-lg flex items-center gap-1 text-xs">
+          <div className="pointer-events-auto bg-travel-card/95 backdrop-blur-md p-1 rounded-xl border border-travel shadow-travel-card flex items-center gap-1 text-xs">
             <button
               type="button"
               onClick={() => {
                 setMapViewMode('leaflet');
-                setMapTileSource((prev) => (prev === 'osm' ? 'voyager' : 'osm'));
+                setMapTileSource('osm');
               }}
-              className="px-2 py-1 rounded-lg text-xs font-medium transition flex items-center gap-1 bg-travel-subtle hover:bg-travel-subtle text-travel-accent border border-travel"
-              title={`Switch Tile Layer: currently ${mapTileSource.toUpperCase()}`}
+              className={`px-2 py-1 rounded-lg text-[10px] uppercase font-bold transition flex items-center gap-1 ${
+                mapViewMode === 'leaflet' && mapTileSource === 'osm'
+                  ? 'btn-travel-primary'
+                  : 'text-travel-secondary hover:text-travel-primary hover:bg-travel-subtle'
+              }`}
+              title="OpenStreetMap Standard Tiles"
             >
               <Layers className="w-3 h-3" />
-              <span className="text-[10px] uppercase font-mono font-bold">{mapTileSource}</span>
+              <span>OSM</span>
+            </button>
+            <button
+              type="button"
+              disabled={voyagerUnavailable}
+              onClick={() => {
+                if (voyagerUnavailable) return;
+                setMapViewMode('leaflet');
+                setMapTileSource('voyager');
+              }}
+              className={`px-2 py-1 rounded-lg text-[10px] uppercase font-bold transition flex items-center gap-1 ${
+                voyagerUnavailable
+                  ? 'opacity-45 cursor-not-allowed text-travel-muted'
+                  : mapViewMode === 'leaflet' && mapTileSource === 'voyager'
+                  ? 'btn-travel-primary'
+                  : 'text-travel-secondary hover:text-travel-primary hover:bg-travel-subtle'
+              }`}
+              title={
+                voyagerUnavailable
+                  ? 'CARTO Voyager tiles unavailable on this network — using OSM Standard'
+                  : 'Switch to CARTO Voyager basemap'
+              }
+            >
+              <span>{voyagerUnavailable ? 'Voyager (N/A)' : 'Voyager'}</span>
             </button>
             <button
               type="button"
               onClick={() => setMapViewMode((prev) => (prev === 'leaflet' ? 'schematic' : 'leaflet'))}
-              className={`px-2 py-1 rounded-lg text-xs font-medium transition flex items-center gap-1 ${
+              className={`px-2 py-1 rounded-lg text-[10px] uppercase font-bold transition flex items-center gap-1 ${
                 mapViewMode === 'schematic'
                   ? 'btn-travel-primary'
-                  : 'text-travel-muted hover:text-travel-secondary hover:bg-travel-subtle'
+                  : 'text-travel-secondary hover:text-travel-primary hover:bg-travel-subtle'
               }`}
-              title="Toggle Offline Schematic View"
+              title="Toggle Safety Vector Schematic (Emphasizes Zone Boundaries & Position)"
             >
               <Compass className="w-3 h-3" />
-              <span className="hidden sm:inline text-[10px]">Schematic</span>
+              <span className="hidden sm:inline">Schematic</span>
             </button>
           </div>
         </div>
-      </div>
-
-      {/* GPS Status / Telemetry Overlay Banner */}
-      {isLiveTracking && (
-        <div className="absolute top-14 left-3 right-3 sm:right-auto sm:max-w-md z-[400] pointer-events-none">
-          <div className="pointer-events-auto bg-travel-card/95 backdrop-blur-md border border-travel px-3 py-1.5 rounded-xl shadow-lg flex items-center justify-between gap-3 text-xs">
-            {gpsStatus === 'waiting' && (
-              <div className="flex items-center gap-2 text-amber-300">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Waiting for GPS fix...</span>
-              </div>
-            )}
-            {gpsStatus === 'acquired' && liveGps && (
-              <div className="flex items-center justify-between w-full gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span className="text-emerald-300 font-semibold">Live GPS</span>
-                  <span className="font-mono text-travel-secondary text-[11px]">
-                    {liveGps.lat.toFixed(4)}, {liveGps.lng.toFixed(4)}
-                  </span>
-                  <span className="text-travel-muted text-[10px]">±{liveGps.accuracy}m</span>
-                </div>
-                {!followUser && (
-                  <button
-                    type="button"
-                    onClick={handleToggleFollow}
-                    className="text-[11px] font-bold text-travel-accent hover:underline shrink-0"
-                  >
-                    Resume Follow
-                  </button>
-                )}
-              </div>
-            )}
-            {gpsStatus === 'low_accuracy' && (
-              <div className="flex items-center gap-2 text-amber-300">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>Low GPS accuracy {liveGps ? `(±${liveGps.accuracy}m)` : ''} — acquiring stronger signal</span>
-              </div>
-            )}
-            {gpsStatus === 'denied' && (
-              <div className="flex items-center gap-2 text-rose-300">
-                <Shield className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                <span>Location permission denied in browser</span>
-              </div>
-            )}
-            {(gpsStatus === 'unavailable' || gpsStatus === 'timeout') && (
-              <div className="flex items-center gap-2 text-rose-300">
-                <WifiOff className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                <span>{gpsError || 'GPS location unavailable'}</span>
-              </div>
-            )}
-          </div>
         </div>
-      )}
+
+        {/* GPS Status / Telemetry Overlay Banner (Stacked neatly below top controls) */}
+        {isLiveTracking && (
+          <div className="sm:max-w-md pointer-events-none">
+            <div className="pointer-events-auto bg-travel-card/95 backdrop-blur-md border border-travel px-3 py-1.5 rounded-xl shadow-travel-card flex items-center justify-between gap-3 text-xs">
+              {gpsStatus === 'waiting' && (
+                <div className="flex items-center gap-2 text-travel-warning font-medium">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Waiting for GPS fix...</span>
+                </div>
+              )}
+              {gpsStatus === 'acquired' && liveGps && (
+                <div className="flex items-center justify-between w-full gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="w-2 h-2 rounded-full bg-[var(--color-success)]"></span>
+                    <span className="text-travel-success font-semibold">Live GPS</span>
+                    <span className="tabular-nums-clean text-travel-secondary text-[11px]">
+                      {liveGps.lat.toFixed(4)}, {liveGps.lng.toFixed(4)}
+                    </span>
+                    <span className="text-travel-muted text-[10px] tabular-nums-clean">±{liveGps.accuracy}m</span>
+                  </div>
+                  {!followUser && (
+                    <button
+                      type="button"
+                      onClick={handleToggleFollow}
+                      className="text-[11px] font-bold text-travel-accent hover:underline shrink-0"
+                    >
+                      Resume Follow
+                    </button>
+                  )}
+                </div>
+              )}
+              {gpsStatus === 'low_accuracy' && (
+                <div className="flex items-center gap-2 text-travel-warning font-medium">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Low GPS accuracy {liveGps ? `(±${liveGps.accuracy}m)` : ''} — acquiring stronger signal</span>
+                </div>
+              )}
+              {gpsStatus === 'denied' && (
+                <div className="flex items-center gap-2 text-travel-error font-medium">
+                  <Shield className="w-3.5 h-3.5 shrink-0" />
+                  <span>Location permission denied in browser</span>
+                </div>
+              )}
+              {(gpsStatus === 'unavailable' || gpsStatus === 'timeout') && (
+                <div className="flex items-center gap-2 text-travel-error font-medium">
+                  <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                  <span>{gpsError || 'GPS location unavailable'}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Main Map Render Target */}
       {mapViewMode === 'leaflet' && !mapError ? (
         <div ref={mapContainerRef} style={{ height, width: '100%' }} className="z-0 bg-travel-card" />
       ) : (
-        /* Graceful Offline / Vector Schematic Fallback */
-        <div
-          style={{ height }}
-          className="relative w-full bg-travel-card p-6 flex flex-col justify-between overflow-hidden"
-        >
-          {/* Subtle grid pattern background */}
-          <div
-            className="absolute inset-0 opacity-15"
-            style={{
-              backgroundImage: 'radial-gradient(var(--accent-primary) 1px, transparent 1px)',
-              backgroundSize: '24px 24px',
-            }}
-          />
+        /* Genuine Safety & Route Vector Schematic Canvas (Emphasizes Zone Boundaries, Positions & Route Geometry) */
+        (() => {
+          const allPts = [];
+          const showWaypoints = visibleLayers?.waypoints !== false && visibleLayers?.route !== false;
+          const showSafe = visibleLayers?.safeZones !== false;
+          const showDanger = visibleLayers?.dangerZones !== false;
+          const showAlerts = visibleLayers?.recentAlerts !== false;
+          const showUser = visibleLayers?.userLocation !== false;
+          const showGroup = visibleLayers?.groupMembers !== false;
 
-          <div className="relative z-10 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-medium text-travel-accent bg-travel-accent-soft px-3 py-1 rounded-full border border-travel">
-              <WifiOff className="w-3.5 h-3.5" />
-              <span>Offline Vector Schematic Mode (Tile Stream Inactive)</span>
-            </div>
-            <button
-              onClick={() => {
-                setMapError(false);
-                setMapViewMode('leaflet');
-              }}
-              className="text-xs text-travel-muted hover:text-travel-accent flex items-center gap-1 bg-travel-subtle px-2.5 py-1 rounded-lg border border-travel transition"
+          if (showWaypoints) {
+            waypoints.forEach((wp) => {
+              if (wp?.coords?.[0] != null && wp?.coords?.[1] != null) {
+                allPts.push({ lat: Number(wp.coords[0]), lng: Number(wp.coords[1]) });
+              }
+            });
+          }
+          if (showSafe) {
+            savedZones.forEach((z) => {
+              const lat = z.coords?.[0] ?? z.lat;
+              const lng = z.coords?.[1] ?? z.lng;
+              if (lat != null && lng != null) allPts.push({ lat: Number(lat), lng: Number(lng) });
+            });
+          }
+          if (showDanger) {
+            dangerZones.forEach((d) => {
+              if (d?.lat != null && d?.lng != null) allPts.push({ lat: Number(d.lat), lng: Number(d.lng) });
+            });
+          }
+          if (showAlerts) {
+            recentAlerts.forEach((a) => {
+              const lat = a.coordinates?.lat ?? a.lat;
+              const lng = a.coordinates?.lng ?? a.lng;
+              if (lat != null && lng != null) allPts.push({ lat: Number(lat), lng: Number(lng) });
+            });
+          }
+          if (showGroup) {
+            groupMemberMarkers.forEach((m) => {
+              if (m?.lat != null && m?.lng != null) allPts.push({ lat: Number(m.lat), lng: Number(m.lng) });
+            });
+          }
+          if (showUser && liveGps?.lat != null && liveGps?.lng != null) {
+            allPts.push({ lat: Number(liveGps.lat), lng: Number(liveGps.lng) });
+          }
+
+          let minLat = 21.5;
+          let maxLat = 25.5;
+          let minLng = 75.5;
+          let maxLng = 80.5;
+          if (allPts.length > 0) {
+            const lats = allPts.map((p) => p.lat);
+            const lngs = allPts.map((p) => p.lng);
+            const rawMinLat = Math.min(...lats);
+            const rawMaxLat = Math.max(...lats);
+            const rawMinLng = Math.min(...lngs);
+            const rawMaxLng = Math.max(...lngs);
+            const padLat = Math.max((rawMaxLat - rawMinLat) * 0.22, 0.015);
+            const padLng = Math.max((rawMaxLng - rawMinLng) * 0.22, 0.02);
+            minLat = rawMinLat - padLat;
+            maxLat = rawMaxLat + padLat;
+            minLng = rawMinLng - padLng;
+            maxLng = rawMaxLng + padLng;
+          }
+
+          const W = 800;
+          const H = 340;
+          const padX = 56;
+          const padY = 36;
+          const spanLng = Math.max(maxLng - minLng, 0.001);
+          const spanLat = Math.max(maxLat - minLat, 0.001);
+          const project = (lat, lng) => ({
+            x: padX + ((Number(lng) - minLng) / spanLng) * (W - padX * 2),
+            y: H - padY - ((Number(lat) - minLat) / spanLat) * (H - padY * 2),
+          });
+          const metersToPx = (meters) => {
+            const deg = (Number(meters) || 300) / 111320;
+            const px = (deg / spanLat) * (H - padY * 2);
+            return Math.min(72, Math.max(14, px));
+          };
+
+          const plottedWaypoints = showWaypoints
+            ? waypoints.filter((w) => w?.coords?.[0] != null && w?.coords?.[1] != null)
+            : [];
+          const routePath = plottedWaypoints
+            .map((wp, idx) => {
+              const pt = project(wp.coords[0], wp.coords[1]);
+              return `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
+            })
+            .join(' ');
+
+          return (
+            <div
+              style={{ height }}
+              className="relative w-full bg-travel-card p-4 flex flex-col justify-between overflow-hidden select-none"
             >
-              <RefreshCw className="w-3 h-3" />
-              Retry Live OpenStreetMap Tiles
-            </button>
-          </div>
+              {/* Top schematic status bar */}
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-travel-accent bg-travel-accent-soft px-3 py-1 rounded-full border border-travel">
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>
+                    {mapError
+                      ? 'Vector Schematic Fallback (Live Tiles Unavailable)'
+                      : 'Safety & Route Tactical Schematic'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMapError(false);
+                    setMapViewMode('leaflet');
+                  }}
+                  className="text-xs text-travel-secondary hover:text-travel-primary flex items-center gap-1.5 bg-travel-subtle px-3 py-1 rounded-lg border border-travel transition font-medium"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  Return to Live Map
+                </button>
+              </div>
 
-          {/* Schematic Waypoints Visual Path or Safe Zones Grid */}
-          <div className="relative z-10 my-auto py-4">
-            {waypoints.length > 0 ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                {waypoints.map((wp, idx) => {
-                  const isCompleted = wp.completed;
-                  const isNext = wp.isNext;
+              {/* SVG Projected Vector Canvas */}
+              <div className="relative flex-1 min-h-0 my-2 rounded-xl border border-travel bg-travel-subtle/40 overflow-hidden">
+                {allPts.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2">
+                    <Compass className="w-9 h-9 text-travel-muted" />
+                    <h4 className="text-sm font-bold text-travel-primary">No Coordinates Plotted Yet</h4>
+                    <p className="text-xs text-travel-muted max-w-sm">
+                      Add waypoints, safe havens, danger zones, or turn on live GPS to render coordinate geometry here.
+                    </p>
+                  </div>
+                ) : (
+                  <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full" role="img" aria-label="Safety and route vector schematic">
+                    {/* Coordinate Graticule */}
+                    {[0.25, 0.5, 0.75].map((frac) => (
+                      <g key={frac}>
+                        <line
+                          x1={0}
+                          y1={H * frac}
+                          x2={W}
+                          y2={H * frac}
+                          stroke="var(--border-subtle)"
+                          strokeWidth="1"
+                          strokeDasharray="4 6"
+                        />
+                        <line
+                          x1={W * frac}
+                          y1={0}
+                          x2={W * frac}
+                          y2={H}
+                          stroke="var(--border-subtle)"
+                          strokeWidth="1"
+                          strokeDasharray="4 6"
+                        />
+                      </g>
+                    ))}
 
-                  return (
-                    <div
-                      key={wp.id || idx}
-                      onClick={() => setSelectedWaypoint(wp)}
-                      className={`cursor-pointer rounded-xl p-3 border transition-all duration-200 ${
-                        selectedWaypoint?.id === wp.id
-                          ? 'bg-travel-subtle border-travel-accent ring-2 ring-1 ring-travel-accent'
-                          : isNext
-                          ? 'bg-travel-accent-soft border-travel hover:border-travel-accent'
-                          : isCompleted
-                          ? 'bg-travel-subtle border-travel hover:border-travel'
-                          : 'bg-travel-subtle/40 border-travel/50 hover:border-travel'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <span
-                          className={`px-2 py-0.5 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                            idx === 0 || wp.isOrigin
-                              ? 'btn-travel-primary font-bold'
-                              : idx === waypoints.length - 1 || wp.isDestination
-                              ? 'bg-emerald-500 text-slate-900 font-extrabold'
-                              : isCompleted
-                              ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/30'
-                              : isNext
-                              ? 'bg-travel-accent-soft text-travel-accent border border-travel'
-                              : 'bg-travel-subtle text-travel-muted'
-                          }`}
+                    {/* Compass Indicator */}
+                    <g transform={`translate(${W - 38}, 30)`} opacity="0.75">
+                      <circle r="14" fill="var(--bg-card)" stroke="var(--border-default)" strokeWidth="1" />
+                      <text y="4" textAnchor="middle" fontSize="10" fontWeight="700" fill="var(--text-primary)">
+                        N
+                      </text>
+                    </g>
+
+                    {/* Route Polyline */}
+                    {plottedWaypoints.length > 1 && (
+                      <path
+                        d={routePath}
+                        fill="none"
+                        stroke="var(--accent-primary)"
+                        strokeWidth="2.5"
+                        strokeDasharray="7 4"
+                      />
+                    )}
+
+                    {/* Danger Zone Boundaries */}
+                    {showDanger &&
+                      dangerZones
+                        .filter((d) => d?.lat != null && d?.lng != null)
+                        .map((dz) => {
+                          const pt = project(dz.lat, dz.lng);
+                          const r = metersToPx(dz.radiusMeters || 350);
+                          const isHigh = dz.severity === 'high' || dz.severity === 'critical';
+                          const color = !dz.active
+                            ? '#64748b'
+                            : isHigh
+                            ? '#ef4444'
+                            : '#f59e0b';
+                          return (
+                            <g
+                              key={`dz-${dz.id || dz._id}`}
+                              className="cursor-pointer"
+                              onClick={() =>
+                                setSelectedWaypoint({
+                                  id: dz.id || dz._id,
+                                  title: `${dz.name} (${dz.severity || 'medium'} danger zone)`,
+                                  category: `Radius ${dz.radiusMeters || 300}m`,
+                                  time: dz.active ? 'Armed' : 'Paused',
+                                  notes: dz.description || 'Monitored danger zone perimeter.',
+                                  coords: [Number(dz.lat), Number(dz.lng)],
+                                })
+                              }
+                            >
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r={r}
+                                fill={color}
+                                fillOpacity={dz.active ? 0.16 : 0.06}
+                                stroke={color}
+                                strokeWidth="2"
+                                strokeDasharray={dz.active ? '5 4' : '2 4'}
+                              />
+                              <circle cx={pt.x} cy={pt.y} r="5" fill={color} stroke="#ffffff" strokeWidth="1.5" />
+                              <text
+                                x={pt.x}
+                                y={pt.y - r - 5}
+                                textAnchor="middle"
+                                fontSize="10"
+                                fontWeight="700"
+                                fill={color}
+                              >
+                                {dz.name?.slice(0, 20)}
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                    {/* Safe Haven Boundaries */}
+                    {showSafe &&
+                      savedZones
+                        .filter((z) => (z.coords?.[0] ?? z.lat) != null && (z.coords?.[1] ?? z.lng) != null)
+                        .map((zone) => {
+                          const lat = zone.coords?.[0] ?? zone.lat;
+                          const lng = zone.coords?.[1] ?? zone.lng;
+                          const pt = project(lat, lng);
+                          const r = metersToPx(zone.radiusMeters || 250);
+                          const inside = zone.currentStatus === 'inside';
+                          return (
+                            <g
+                              key={`sz-${zone.id || zone._id}`}
+                              className="cursor-pointer"
+                              onClick={() =>
+                                setSelectedWaypoint({
+                                  id: zone.id || zone._id,
+                                  title: `${zone.name} (Safe Zone)`,
+                                  category: zone.category || 'Safe Haven',
+                                  time: inside ? 'Inside' : `${zone.radiusMeters || 250}m radius`,
+                                  notes: zone.notes || zone.address || 'Safe zone perimeter',
+                                  coords: [Number(lat), Number(lng)],
+                                })
+                              }
+                            >
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r={r}
+                                fill="#10b981"
+                                fillOpacity={inside ? 0.22 : 0.11}
+                                stroke="#10b981"
+                                strokeWidth="2"
+                              />
+                              <circle cx={pt.x} cy={pt.y} r="5" fill="#10b981" stroke="#ffffff" strokeWidth="1.5" />
+                              <text
+                                x={pt.x}
+                                y={pt.y - r - 5}
+                                textAnchor="middle"
+                                fontSize="10"
+                                fontWeight="600"
+                                fill="var(--color-success)"
+                              >
+                                {zone.name?.slice(0, 18)}
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                    {/* Recent Alert Markers */}
+                    {showAlerts &&
+                      recentAlerts
+                        .filter((a) => (a.coordinates?.lat ?? a.lat) != null && (a.coordinates?.lng ?? a.lng) != null)
+                        .slice(0, 12)
+                        .map((a, idx) => {
+                          const lat = a.coordinates?.lat ?? a.lat;
+                          const lng = a.coordinates?.lng ?? a.lng;
+                          const pt = project(lat, lng);
+                          return (
+                            <g key={`al-${a._id || a.id || idx}`}>
+                              <circle cx={pt.x} cy={pt.y} r="11" fill="#f97316" fillOpacity="0.18" stroke="#f97316" strokeWidth="1.5" />
+                              <circle cx={pt.x} cy={pt.y} r="3.5" fill="#f97316" />
+                            </g>
+                          );
+                        })}
+
+                    {/* Route Waypoints */}
+                    {plottedWaypoints.map((wp, idx) => {
+                      const pt = project(wp.coords[0], wp.coords[1]);
+                      const fill = wp.isOrigin
+                        ? 'var(--accent-primary)'
+                        : wp.isDestination
+                        ? 'var(--color-success)'
+                        : 'var(--bg-card)';
+                      return (
+                        <g
+                          key={`wp-${wp.id || idx}`}
+                          className="cursor-pointer"
+                          onClick={() => setSelectedWaypoint(wp)}
                         >
-                          {idx === 0 || wp.isOrigin
-                            ? 'ORIGIN'
-                            : idx === waypoints.length - 1 || wp.isDestination
-                            ? 'DEST'
-                            : `Stop #${idx + 1}`}
-                        </span>
-                        {isCompleted ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                        ) : isNext ? (
-                          <span className="text-[10px] font-semibold text-travel-accent bg-travel-accent-soft px-1.5 py-0.5 rounded">
-                            ACTIVE
-                          </span>
-                        ) : (
-                          <Clock className="w-3.5 h-3.5 text-travel-muted" />
-                        )}
-                      </div>
-
-                      <h4 className="text-xs font-bold text-travel-secondary truncate mb-1" title={wp.title}>
-                        {wp.title}
-                      </h4>
-
-                      <div className="text-[11px] text-travel-muted flex items-center justify-between">
-                        <span>{wp.time || 'Flexible'}</span>
-                        <span className="capitalize text-travel-muted">{wp.category || 'Transit'}</span>
-                      </div>
-
-                      {wp.coords && (
-                        <div className="mt-2 text-[9px] font-mono text-travel-muted truncate">
-                          {wp.coords[0].toFixed(3)}°N, {wp.coords[1].toFixed(3)}°E
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : savedZones.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                {savedZones.map((zone) => {
-                  const isInside = zone.currentStatus === 'inside';
-                  const zCoords = zone.coords || [zone.lat, zone.lng];
-                  return (
-                    <div
-                      key={zone.id || zone._id}
-                      className={`rounded-xl p-3.5 border transition-all ${
-                        isInside
-                          ? 'bg-emerald-950/30 border-emerald-500/50 shadow-lg shadow-emerald-950/30'
-                          : 'bg-travel-subtle border-travel hover:border-travel'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-travel-accent">
-                          {zone.category}
-                        </span>
-                        <span
-                          className={`text-[9px] font-mono px-2 py-0.5 rounded-full font-bold ${
-                            isInside ? 'bg-emerald-500 text-slate-900 font-bold' : 'bg-travel-subtle text-travel-muted'
-                          }`}
-                        >
-                          {isInside ? '● INSIDE PERIMETER' : '○ OUTSIDE'}
-                        </span>
-                      </div>
-
-                      <h4 className="text-xs font-bold text-travel-primary truncate" title={zone.name}>
-                        {zone.name}
-                      </h4>
-
-                      <div className="text-[11px] text-travel-muted mt-1 flex items-center justify-between">
-                        <span>Radius: {zone.radiusMeters || 250}m</span>
-                        <span className="font-mono text-[10px] text-travel-muted">
-                          {zCoords && zCoords[0] != null ? `${zCoords[0].toFixed(3)}, ${zCoords[1].toFixed(3)}` : ''}
-                        </span>
-                      </div>
-
-                      {onSimulateGeofence && (
-                        <div className="flex gap-2 mt-3 pt-2 border-t border-travel">
-                          <button
-                            type="button"
-                            onClick={() => onSimulateGeofence(zone.id || zone._id, 'ENTRY')}
-                            className="flex-1 py-1 rounded-lg btn-travel-primary text-[10px] font-bold transition"
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r="7"
+                            fill={fill}
+                            stroke="var(--accent-primary)"
+                            strokeWidth="2.5"
+                          />
+                          <text
+                            x={pt.x}
+                            y={pt.y + 18}
+                            textAnchor="middle"
+                            fontSize="10"
+                            fontWeight="700"
+                            fill="var(--text-primary)"
                           >
-                            Simulate Entry
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onSimulateGeofence(zone.id || zone._id, 'EXIT')}
-                            className="flex-1 py-1 rounded-lg bg-travel-subtle hover:bg-travel-subtle text-travel-secondary text-[10px] font-bold transition"
-                          >
-                            Simulate Exit
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="text-center py-10 space-y-2">
-                <Compass className="w-10 h-10 text-travel-accent/50 mx-auto" />
-                <h4 className="text-sm font-bold text-travel-primary">No Coordinates Plotted</h4>
-                <p className="text-xs text-travel-muted max-w-sm mx-auto">
-                  Use the Search Map input in the top bar to locate places and drop pins with real OpenStreetMap coordinates.
-                </p>
-              </div>
-            )}
-          </div>
+                            {wp.title?.slice(0, 18)}
+                          </text>
+                        </g>
+                      );
+                    })}
 
-          {/* Schematic bottom legend */}
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 text-xs text-travel-muted border-t border-travel pt-3">
-            <div className="flex items-center gap-4">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Completed
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-travel-accent"></span> Current Target
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-travel-muted"></span> Upcoming
-              </span>
+                    {/* Group Member Consented Positions */}
+                    {showGroup &&
+                      groupMemberMarkers
+                        .filter((m) => m?.lat != null && m?.lng != null)
+                        .map((m, idx) => {
+                          const pt = project(m.lat, m.lng);
+                          return (
+                            <g key={`gm-${m.userId || m.id || idx}`}>
+                              <circle cx={pt.x} cy={pt.y} r="7" fill="#0ea5e9" stroke="#ffffff" strokeWidth="2" />
+                              <text
+                                x={pt.x}
+                                y={pt.y - 11}
+                                textAnchor="middle"
+                                fontSize="10"
+                                fontWeight="700"
+                                fill="#0284c7"
+                              >
+                                {m.name?.split(' ')[0] || 'Member'}
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                    {/* Current User GPS Beacon */}
+                    {showUser && liveGps?.lat != null && liveGps?.lng != null && (() => {
+                      const pt = project(liveGps.lat, liveGps.lng);
+                      return (
+                        <g>
+                          <circle cx={pt.x} cy={pt.y} r="14" fill="var(--accent-primary)" fillOpacity="0.2" />
+                          <circle cx={pt.x} cy={pt.y} r="6" fill="var(--accent-primary)" stroke="#ffffff" strokeWidth="2" />
+                          <text
+                            x={pt.x}
+                            y={pt.y + 20}
+                            textAnchor="middle"
+                            fontSize="10"
+                            fontWeight="800"
+                            fill="var(--accent-primary)"
+                          >
+                            YOU (±{liveGps.accuracy || '?'}m)
+                          </text>
+                        </g>
+                      );
+                    })()}
+                  </svg>
+                )}
+              </div>
+
+              {/* Schematic Legend */}
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 text-[11px] text-travel-muted pt-2 border-t border-travel">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#10b981]" /> Safe Havens
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#ef4444]" /> Danger Zones
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#f97316]" /> Recent Alerts
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent-primary)]" /> Route / You
+                  </span>
+                </div>
+                <span className="font-mono text-[10px] text-travel-secondary">
+                  Bounds: {minLat.toFixed(2)}°–{maxLat.toFixed(2)}°N, {minLng.toFixed(2)}°–{maxLng.toFixed(2)}°E
+                </span>
+              </div>
             </div>
-
-            {liveGps && (
-              <div className="text-[11px] text-travel-accent font-mono flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-[var(--accent-primary)] animate-pulse"></span>
-                Device GPS: {liveGps.lat.toFixed(4)}, {liveGps.lng.toFixed(4)} (±{liveGps.accuracy}m)
-              </div>
-            )}
-          </div>
-        </div>
+          );
+        })()
       )}
 
       {/* Floating Waypoint Detail Pill if user clicked marker */}

@@ -2,6 +2,16 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import confetti from 'canvas-confetti';
 import api, { getToken, setToken, removeToken } from '../services/api';
 import {
+  createInitialGeofenceState,
+  evaluateGpsAgainstDangerZones,
+  tickActiveBreaches,
+  confirmBreachSafe,
+  reconcilePersistedBreaches,
+  getZoneId,
+  DWELL_DURATION_SECONDS,
+  NOTIFICATION_UNAVAILABLE_STATUS,
+} from '../utils/geofenceEngine';
+import {
   INITIAL_USER,
   INITIAL_SETTINGS,
   INITIAL_JOURNEYS,
@@ -28,6 +38,17 @@ const STORAGE_KEYS = {
   EMERGENCY_SESSION: 'tripmate_demo_emergency_session',
   GEOFENCE_LOGS: 'tripmate_demo_geofence_logs',
   DANGER_ZONES: 'tripmate_demo_danger_zones',
+  PENDING_BREACHES_PREFIX: 'tripmate_pending_breaches_',
+};
+
+const EMPTY_EMERGENCY_SESSION = {
+  isActive: false,
+  startedAt: null,
+  startedTimestamp: null,
+  elapsedSeconds: 0,
+  sampleLocation: null,
+  mockAlertDeliveries: [],
+  medicalIceSummary: '',
 };
 
 export function AppProvider({ children }) {
@@ -35,14 +56,14 @@ export function AppProvider({ children }) {
   const [activePage, setActivePage] = useState(() => {
     try {
       const hash = window.location.hash.replace('#', '');
-      if (['landing', 'overview', 'journeys', 'trip-details', 'insights', 'safety', 'saved-places', 'settings'].includes(hash)) {
+      if (['landing', 'overview', 'journeys', 'trip-details', 'insights', 'safety', 'safety-map', 'saved-places', 'groups', 'settings'].includes(hash)) {
         return hash;
       }
     } catch {}
     return getToken() ? 'overview' : 'landing';
   });
   const [activeJourneyId, setActiveJourneyId] = useState(() => {
-    return getToken() ? '' : 'journey-campus-commute';
+    return getToken() ? '' : 'journey-bhopal-jaipur-demo';
   });
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -67,7 +88,7 @@ export function AppProvider({ children }) {
     const handleHashChange = () => {
       try {
         const hash = window.location.hash.replace('#', '');
-        if (['landing', 'overview', 'journeys', 'trip-details', 'insights', 'safety', 'saved-places', 'settings'].includes(hash)) {
+        if (['landing', 'overview', 'journeys', 'trip-details', 'insights', 'safety', 'safety-map', 'saved-places', 'groups', 'settings'].includes(hash)) {
           setActivePage(hash);
         }
       } catch {}
@@ -189,18 +210,10 @@ export function AppProvider({ children }) {
         {
           id: 'chk-1',
           timestamp: 'Today, 10:15 AM',
-          location: 'Gion District, Kyoto',
-          status: 'Safe & Active',
-          note: 'Checked in at Shirakawa Canal bridge. Battery 88%.',
+          location: 'Bhopal Junction, Madhya Pradesh',
+          status: 'Demo Check-in',
+          note: 'Boarded Pink City Express platform sector (Demo).',
           battery: '88%',
-        },
-        {
-          id: 'chk-2',
-          timestamp: 'Yesterday, 07:30 PM',
-          location: 'Kiyomizu-dera, Kyoto',
-          status: 'Safe & Active',
-          note: 'Evening temple illumination finished. Heading to dinner.',
-          battery: '74%',
         },
       ];
       const parsed = JSON.parse(saved);
@@ -254,29 +267,29 @@ export function AppProvider({ children }) {
       const saved = localStorage.getItem(STORAGE_KEYS.LIVE_STATE);
       if (!saved) return {
         status: 'in_progress', // 'in_progress' | 'idle' | 'completed'
-        startTime: '09:15 AM',
+        startTime: '08:30 PM',
         startedDate: '2026-10-28',
-        activeSegmentIndex: 1, // Segment 2 is active
-        elapsedMinutes: 145,
-        journeyId: 'journey-campus-commute',
+        activeSegmentIndex: 0,
+        elapsedMinutes: 45,
+        journeyId: 'journey-bhopal-jaipur-demo',
       };
       const parsed = JSON.parse(saved);
       return parsed && typeof parsed === 'object' ? parsed : {
         status: 'in_progress',
-        startTime: '09:15 AM',
+        startTime: '08:30 PM',
         startedDate: '2026-10-28',
-        activeSegmentIndex: 1,
-        elapsedMinutes: 145,
-        journeyId: 'journey-campus-commute',
+        activeSegmentIndex: 0,
+        elapsedMinutes: 45,
+        journeyId: 'journey-bhopal-jaipur-demo',
       };
     } catch {
       return {
         status: 'in_progress',
-        startTime: '09:15 AM',
+        startTime: '08:30 PM',
         startedDate: '2026-10-28',
-        activeSegmentIndex: 1,
-        elapsedMinutes: 145,
-        journeyId: 'journey-campus-commute',
+        activeSegmentIndex: 0,
+        elapsedMinutes: 45,
+        journeyId: 'journey-bhopal-jaipur-demo',
       };
     }
   });
@@ -294,52 +307,38 @@ export function AppProvider({ children }) {
     }
   });
 
-  // Simulated Emergency Session State
+  // Simulated Emergency Session State (strictly Demo Mode Only)
   const DEFAULT_EMERGENCY_SESSION = {
     isActive: false,
     startedAt: null,
     startedTimestamp: null,
     elapsedSeconds: 0,
     sampleLocation: {
-      name: "Gion District Safe Transit Hub, Kyoto",
-      address: "572 Komatsucho, Higashiyama Ward, Kyoto 605-0931",
-      coords: [35.0037, 135.7770],
-      accuracy: "±8m (Simulated Client GPS)",
-      region: "Kyoto, Japan (Demo Coordinates)",
+      name: "Bhopal Junction Railway Complex (Demo)",
+      address: "Platform 1, Bhopal Junction, Madhya Pradesh",
+      coords: [23.2689, 77.4126],
+      accuracy: "±8m (Demo Simulation)",
+      region: "Madhya Pradesh, India (Demo Mode)",
+      obtained: true,
     },
     mockAlertDeliveries: [
       {
-        contactId: "tc-1",
-        name: "Morgan Sterling",
-        phone: "+1 (415) 555-0192",
-        channel: "Simulated SMS Relay",
-        status: "Delivered (Simulation)",
+        contactId: "tc-in-1",
+        name: "Ananya Sharma (Demo)",
+        phone: "+91 98260 00001",
+        channel: "Demo Simulation Only",
+        status: "Delivered (Demo Mode Only)",
         timestamp: "Just now",
-        payloadPreview: "TRIPMATE SIMULATED SOS: Distress broadcast initiated at 35.0037, 135.7770 (Kyoto). ICE health vault attached.",
-      },
-      {
-        contactId: "tc-2",
-        name: "David Sterling",
-        phone: "+1 (415) 555-0144",
-        channel: "Simulated SMS Relay",
-        status: "Delivered (Simulation)",
-        timestamp: "Just now",
-        payloadPreview: "TRIPMATE SIMULATED SOS: Distress broadcast initiated at 35.0037, 135.7770 (Kyoto). ICE health vault attached.",
-      },
-      {
-        contactId: "emb-1",
-        name: "US Consulate General Osaka-Kobe Duty Desk",
-        phone: "+81 3-3224-5000",
-        channel: "Consular Emergency Wire",
-        status: "Relay Queued (Simulation)",
-        timestamp: "Just now",
-        payloadPreview: "DIPLOMATIC CITIZEN ALERT: Simulated citizen distress packet logged for Alex Sterling.",
+        payloadPreview: "TRIPMATE DEMO SOS: Simulated emergency alert preview at 23.2689, 77.4126 (Bhopal). No real SMS sent.",
       },
     ],
-    medicalIceSummary: "Blood: O+ | Allergies: Penicillin | Insurance: Allianz #AG-9428-TRAVEL-PRO",
+    consentedGroupsNotified: [],
+    actionsPerformed: [],
+    medicalIceSummary: "Blood: O+ | Regional Helpline: 112 (India ERSS) | Demo Vault",
   };
 
   const [emergencySession, setEmergencySession] = useState(() => {
+    if (getToken()) return EMPTY_EMERGENCY_SESSION;
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.EMERGENCY_SESSION);
       if (saved) {
@@ -384,8 +383,9 @@ export function AppProvider({ children }) {
     }
   }, [isAuthenticated, user?._id]);
 
-  // Monitored Danger Zones (hazard perimeters for real-world geofencing)
+  // Monitored Danger Zones (account-isolated: authenticated accounts start clean from DB)
   const [dangerZones, setDangerZones] = useState(() => {
+    if (getToken()) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.DANGER_ZONES);
       if (!saved) return INITIAL_DANGER_ZONES;
@@ -396,11 +396,20 @@ export function AppProvider({ children }) {
     }
   });
 
-  // Active Danger Zone Breach State
-  const [activeDangerBreach, setActiveDangerBreach] = useState(null);
-  const insideDangerZonesRef = useRef(new Set());
-  const suppressedDangerZonesRef = useRef(new Map());
+  // Active Danger Zone Breaches & Live GPS Tracking State
+  const [activeDangerBreaches, setActiveDangerBreaches] = useState([]);
+  const activeDangerBreach = activeDangerBreaches[0] || null;
+  const geofenceRuntimeRef = useRef(createInitialGeofenceState());
+  const lastTickMsRef = useRef(null);
   const lastToastRecordRef = useRef({ key: '', time: 0 });
+
+  const [liveGpsState, setLiveGpsState] = useState({
+    isTracking: false,
+    gpsStatus: 'idle',
+    liveGps: null,
+    gpsError: null,
+  });
+  const [trackingResetNonce, setTrackingResetNonce] = useState(0);
 
   // Accidental Activation Confirmation Modal State
   const [isSosConfirmOpen, setIsSosConfirmOpen] = useState(false);
@@ -410,10 +419,85 @@ export function AppProvider({ children }) {
   const [sosCountdown, setSosCountdown] = useState(null); // null or number (5 to 0)
   const [sosActive, setSosActive] = useState(false);
 
+  // Travel Groups & Real In-App Notifications State (Authenticated Users Only)
+  const [travelGroups, setTravelGroups] = useState([]);
+  const [pendingGroupInvites, setPendingGroupInvites] = useState([]);
+  const [groupNotifications, setGroupNotifications] = useState([]);
+  const [lastSafetyEventsSync, setLastSafetyEventsSync] = useState(null);
+
   // Toast notifications
   const [toasts, setToasts] = useState([]);
 
-  // Sync to local storage (only in guest/demo mode, preserve user separation)
+  const getCurrentAccountId = useCallback(() => {
+    if (isAuthenticated && (user?._id || user?.id)) {
+      return String(user._id || user.id);
+    }
+    if (isDemoMode) return 'demo';
+    return 'guest';
+  }, [isAuthenticated, user?._id, user?.id, isDemoMode]);
+
+  const persistPendingBreaches = useCallback((breaches, accountIdOverride = null) => {
+    const accId = accountIdOverride || getCurrentAccountId();
+    try {
+      const key = `${STORAGE_KEYS.PENDING_BREACHES_PREFIX}${accId}`;
+      if (!breaches || breaches.length === 0) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, JSON.stringify(breaches));
+      }
+    } catch (e) {
+      console.warn('LocalStorage save failed', e);
+    }
+  }, [getCurrentAccountId]);
+
+  const persistGeofenceEvents = useCallback(async (events = []) => {
+    if (!Array.isArray(events) || events.length === 0) return;
+
+    setGeofenceEventLogs((prev) => {
+      const existingIds = new Set(prev.map((e) => e.id || e._id));
+      const fresh = events.filter((e) => !existingIds.has(e.id));
+      if (fresh.length === 0) return prev;
+      return [...fresh.reverse(), ...prev];
+    });
+
+    if (isAuthenticated && isBackendConnected) {
+      for (const evt of events) {
+        if (evt.isSimulated) continue;
+        try {
+          await api.geofenceEvents.create({
+            placeId: evt.placeId,
+            placeName: evt.placeName,
+            category: evt.category,
+            hazardType: evt.hazardType,
+            eventType: evt.eventType,
+            timestamp: evt.timestamp,
+            radiusMeters: evt.radiusMeters,
+            coords: evt.coords,
+            note: evt.note,
+            deliveryStatus: evt.deliveryStatus || '',
+          });
+
+          // Broadcast safety events ONLY to Travel Groups where caller explicitly opted in
+          if (['DANGER_ENTRY', 'ESCALATION_TRIGGERED'].includes(evt.eventType)) {
+            api.groups
+              .broadcastSafetyEvent({
+                severity: evt.eventType === 'ESCALATION_TRIGGERED' ? 'escalation' : 'warning',
+                zoneName: evt.placeName,
+                hazardType: evt.hazardType,
+                note: evt.note,
+                coords: evt.coords,
+              })
+              .catch(() => {});
+          }
+        } catch (err) {
+          console.warn('Failed to persist geofence event to DB:', err.message);
+        }
+      }
+      setLastSafetyEventsSync(new Date().toISOString());
+    }
+  }, [isAuthenticated, isBackendConnected]);
+
+  // Sync to local storage (only in guest/demo mode for seed collections, strictly account-scoped otherwise)
   useEffect(() => {
     if (isAuthenticated) return;
     try {
@@ -441,44 +525,51 @@ export function AppProvider({ children }) {
   }, [settings]);
 
   useEffect(() => {
+    const accId = getCurrentAccountId();
     try {
-      localStorage.setItem(STORAGE_KEYS.CHECK_INS, JSON.stringify(checkInLogs));
+      const key = isAuthenticated ? `tripmate_checkins_${accId}` : STORAGE_KEYS.CHECK_INS;
+      localStorage.setItem(key, JSON.stringify(checkInLogs));
     } catch (e) {
       console.warn('LocalStorage save failed', e);
     }
-  }, [checkInLogs]);
+  }, [checkInLogs, isAuthenticated, getCurrentAccountId]);
 
   useEffect(() => {
+    const accId = getCurrentAccountId();
     try {
-      localStorage.setItem(STORAGE_KEYS.SOS_LOGS, JSON.stringify(sosLogs));
+      const key = isAuthenticated ? `tripmate_sos_logs_${accId}` : STORAGE_KEYS.SOS_LOGS;
+      localStorage.setItem(key, JSON.stringify(sosLogs));
     } catch (e) {
       console.warn('LocalStorage save failed', e);
     }
-  }, [sosLogs]);
+  }, [sosLogs, isAuthenticated, getCurrentAccountId]);
 
   useEffect(() => {
+    if (isAuthenticated) return;
     try {
       localStorage.setItem(STORAGE_KEYS.SUMMARY_STATS, JSON.stringify(summaryStats));
     } catch (e) {
       console.warn('LocalStorage save failed', e);
     }
-  }, [summaryStats]);
+  }, [summaryStats, isAuthenticated]);
 
   useEffect(() => {
+    if (isAuthenticated) return;
     try {
       localStorage.setItem(STORAGE_KEYS.RECENT_JOURNEYS, JSON.stringify(recentJourneys));
     } catch (e) {
       console.warn('LocalStorage save failed', e);
     }
-  }, [recentJourneys]);
+  }, [recentJourneys, isAuthenticated]);
 
   useEffect(() => {
+    if (isAuthenticated) return;
     try {
       localStorage.setItem(STORAGE_KEYS.LIVE_STATE, JSON.stringify(journeyLiveState));
     } catch (e) {
       console.warn('LocalStorage save failed', e);
     }
-  }, [journeyLiveState]);
+  }, [journeyLiveState, isAuthenticated]);
 
   useEffect(() => {
     if (isAuthenticated) return;
@@ -490,80 +581,86 @@ export function AppProvider({ children }) {
   }, [trustedContacts, isAuthenticated]);
 
   useEffect(() => {
+    const accId = getCurrentAccountId();
     try {
-      localStorage.setItem(STORAGE_KEYS.EMERGENCY_SESSION, JSON.stringify(emergencySession));
+      const key = isAuthenticated ? `tripmate_emergency_session_${accId}` : STORAGE_KEYS.EMERGENCY_SESSION;
+      localStorage.setItem(key, JSON.stringify(emergencySession));
     } catch (e) {
       console.warn('LocalStorage save failed', e);
     }
-  }, [emergencySession]);
+  }, [emergencySession, isAuthenticated, getCurrentAccountId]);
 
   useEffect(() => {
+    if (isAuthenticated && !user?._id && !user?.id) return;
+    const accId = getCurrentAccountId();
     try {
-      const key = user?._id || user?.id ? `tripmate_geofence_logs_${user._id || user.id}` : STORAGE_KEYS.GEOFENCE_LOGS;
+      const key = isAuthenticated ? `tripmate_geofence_logs_${accId}` : STORAGE_KEYS.GEOFENCE_LOGS;
       localStorage.setItem(key, JSON.stringify(geofenceEventLogs));
     } catch (e) {
       console.warn('LocalStorage save failed', e);
     }
-  }, [geofenceEventLogs, user?._id, user?.id]);
+  }, [geofenceEventLogs, isAuthenticated, user?._id, user?.id, getCurrentAccountId]);
 
   useEffect(() => {
+    if (isAuthenticated) return;
     try {
       localStorage.setItem(STORAGE_KEYS.DANGER_ZONES, JSON.stringify(dangerZones));
     } catch (e) {
       console.warn('LocalStorage save failed', e);
     }
-  }, [dangerZones]);
+  }, [dangerZones, isAuthenticated]);
 
-  // 60-second Safety Countdown Timer for Danger Zone Breaches
+  // 60-second Wall-Clock Safety Countdown Timer & Visibility Suspension Reconciliation
+  const hasActiveWarningBreach = activeDangerBreaches.some((b) => b.status === 'warning');
+
   useEffect(() => {
-    let interval = null;
-    if (activeDangerBreach && activeDangerBreach.status === 'warning') {
-      interval = setInterval(() => {
-        setActiveDangerBreach((prev) => {
-          if (!prev || prev.status !== 'warning') return prev;
-          if (prev.remainingSeconds <= 1) {
-            // Timer expired without user clicking "I'm Safe" -> Auto Escalation
-            const now = new Date();
-            const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const escalationLog = {
-              id: 'geo-' + Date.now(),
-              placeId: prev.zone.id,
-              placeName: prev.zone.name,
-              category: 'Danger Zone',
-              hazardType: prev.zone.hazardType || 'Hazard Zone',
-              eventType: 'ESCALATION_TRIGGERED',
-              timestamp: `Today, ${timeStr}`,
-              radiusMeters: prev.zone.radiusMeters || 300,
-              coords: prev.zone.coords,
-              note: `AUTOMATIC ESCALATION: 60s safety timer expired without confirmation in hazard zone "${prev.zone.name}" (${prev.zone.hazardType || 'Hazard'}). Not sent — notification service unavailable (No external SMS gateway configured).`,
-              isSimulated: isDemoMode,
-            };
-            setGeofenceEventLogs((l) => [escalationLog, ...l]);
-
-            // Single clear alert
-            addToast(
-              'EMERGENCY ESCALATION RECORDED',
-              `60s expired in hazard zone "${prev.zone.name}". Local alert logged; external notification service unavailable.`,
-              'error'
-            );
-
-            return {
-              ...prev,
-              remainingSeconds: 0,
-              status: 'escalated',
-            };
-          }
-          return {
-            ...prev,
-            remainingSeconds: prev.remainingSeconds - 1,
-          };
-        });
-      }, 1000);
+    if (!hasActiveWarningBreach) {
+      lastTickMsRef.current = null;
+      return;
     }
-    return () => {
-      if (interval) clearInterval(interval);
+
+    lastTickMsRef.current = Date.now();
+
+    const runTick = () => {
+      const nowMs = Date.now();
+      const result = tickActiveBreaches(geofenceRuntimeRef.current, {
+        nowMs,
+        lastTickMs: lastTickMsRef.current,
+        isDemoMode,
+        isLiveTracking: liveGpsState.isTracking,
+      });
+      lastTickMsRef.current = nowMs;
+
+      geofenceRuntimeRef.current = result.state;
+      setActiveDangerBreaches(result.state.activeBreaches);
+      persistPendingBreaches(result.state.activeBreaches);
+
+      if (result.newEvents.length > 0) {
+        persistGeofenceEvents(result.newEvents);
+      }
+      if (result.toasts.length > 0) {
+        const t = result.toasts[0];
+        addToast(t.title, t.message, t.type);
+      }
     };
-  }, [activeDangerBreach?.status]);
+
+    const interval = setInterval(runTick, 1000);
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        runTick();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+    };
+  }, [hasActiveWarningBreach, isDemoMode, liveGpsState.isTracking, persistPendingBreaches, persistGeofenceEvents]);
 
   // Live ticking timer for SIMULATED EMERGENCY SESSION
   useEffect(() => {
@@ -618,13 +715,81 @@ export function AppProvider({ children }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  // Helper to reset all in-memory safety/tracking state across auth transitions
+  const resetRuntimeSafetyState = useCallback((clearStoredPendingForAcc = null) => {
+    geofenceRuntimeRef.current = createInitialGeofenceState();
+    lastTickMsRef.current = null;
+    setActiveDangerBreaches([]);
+    setLiveGpsState({
+      isTracking: false,
+      gpsStatus: 'idle',
+      liveGps: null,
+      gpsError: null,
+    });
+    setTrackingResetNonce((n) => n + 1);
+    setIsSosConfirmOpen(false);
+    setIsSosModalOpen(false);
+    setSosCountdown(null);
+    setSosActive(false);
+
+    if (clearStoredPendingForAcc) {
+      try {
+        localStorage.removeItem(`${STORAGE_KEYS.PENDING_BREACHES_PREFIX}${clearStoredPendingForAcc}`);
+      } catch {}
+    }
+  }, []);
+
   // Backend & Cloud Data Synchronization
-  const fetchCloudData = useCallback(async () => {
+  const fetchGroupInbox = useCallback(async () => {
+    if (!getToken()) return;
     try {
-      const [journeysRes, placesRes, contactsRes] = await Promise.all([
+      const [groupsRes, notifRes] = await Promise.all([
+        api.groups.getAll().catch(() => null),
+        api.groups.getNotifications().catch(() => null),
+      ]);
+      if (groupsRes && Array.isArray(groupsRes.groups)) {
+        setTravelGroups(groupsRes.groups);
+        setPendingGroupInvites(Array.isArray(groupsRes.pendingInvitations) ? groupsRes.pendingInvitations : []);
+      }
+      if (notifRes && Array.isArray(notifRes.notifications)) {
+        setGroupNotifications(notifRes.notifications);
+      }
+    } catch {}
+  }, []);
+
+  // Adaptive background polling for real Travel Group invites & in-app notifications (every 15s when signed in)
+  useEffect(() => {
+    if (!isAuthenticated || !isBackendConnected) return;
+    const timer = setInterval(() => {
+      fetchGroupInbox();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated, isBackendConnected, fetchGroupInbox]);
+
+  const refreshGeofenceEvents = useCallback(async () => {
+    if (!isAuthenticated || !isBackendConnected) {
+      setLastSafetyEventsSync(new Date().toISOString());
+      return;
+    }
+    try {
+      const eventsRes = await api.geofenceEvents.getAll();
+      if (Array.isArray(eventsRes?.events)) {
+        setGeofenceEventLogs(eventsRes.events);
+        setLastSafetyEventsSync(new Date().toISOString());
+      }
+    } catch {}
+  }, [isAuthenticated, isBackendConnected]);
+
+  const fetchCloudData = useCallback(async (explicitAccountId = null) => {
+    try {
+      const [journeysRes, placesRes, contactsRes, dangerZonesRes, eventsRes, groupsRes, notifRes] = await Promise.all([
         api.journeys.getAll().catch(() => null),
         api.savedPlaces.getAll().catch(() => null),
         api.trustedContacts.getAll().catch(() => null),
+        api.dangerZones.getAll().catch(() => null),
+        api.geofenceEvents.getAll().catch(() => null),
+        api.groups.getAll().catch(() => null),
+        api.groups.getNotifications().catch(() => null),
       ]);
 
       if (Array.isArray(journeysRes?.journeys)) {
@@ -673,10 +838,69 @@ export function AppProvider({ children }) {
       if (Array.isArray(contactsRes?.contacts)) {
         setTrustedContacts(contactsRes.contacts);
       }
+      if (Array.isArray(dangerZonesRes?.dangerZones)) {
+        const normalizedZones = dangerZonesRes.dangerZones.map((z) => ({
+          ...z,
+          id: z.id || z._id,
+          coords: z.coords || [z.lat, z.lng],
+        }));
+        setDangerZones(normalizedZones);
+      }
+
+      const accId = explicitAccountId || (user?._id || user?.id ? String(user._id || user.id) : null);
+
+      if (Array.isArray(eventsRes?.events)) {
+        setGeofenceEventLogs(eventsRes.events);
+        setLastSafetyEventsSync(new Date().toISOString());
+      } else if (accId) {
+        try {
+          const savedLogs = localStorage.getItem(`tripmate_geofence_logs_${accId}`);
+          setGeofenceEventLogs(savedLogs ? JSON.parse(savedLogs) : []);
+        } catch {
+          setGeofenceEventLogs([]);
+        }
+      }
+
+      if (groupsRes && Array.isArray(groupsRes.groups)) {
+        setTravelGroups(groupsRes.groups);
+        setPendingGroupInvites(Array.isArray(groupsRes.pendingInvitations) ? groupsRes.pendingInvitations : []);
+      }
+      if (notifRes && Array.isArray(notifRes.notifications)) {
+        setGroupNotifications(notifRes.notifications);
+      }
+
+      if (accId) {
+        try {
+          const savedCheckins = localStorage.getItem(`tripmate_checkins_${accId}`);
+          setCheckInLogs(savedCheckins ? JSON.parse(savedCheckins) : []);
+          const savedSos = localStorage.getItem(`tripmate_sos_logs_${accId}`);
+          setSosLogs(savedSos ? JSON.parse(savedSos) : []);
+
+          // Reconcile any interrupted pending breach from page reload for THIS account only
+          const rawPending = localStorage.getItem(`${STORAGE_KEYS.PENDING_BREACHES_PREFIX}${accId}`);
+          if (rawPending) {
+            const parsedPending = JSON.parse(rawPending);
+            const { breaches, events } = reconcilePersistedBreaches(parsedPending, {
+              currentAccountId: accId,
+              nowMs: Date.now(),
+              isDemoMode: false,
+            });
+            geofenceRuntimeRef.current = {
+              ...createInitialGeofenceState(),
+              activeBreaches: breaches,
+            };
+            setActiveDangerBreaches(breaches);
+            persistPendingBreaches(breaches, accId);
+            if (events.length > 0) {
+              setGeofenceEventLogs((prev) => [...events, ...prev]);
+            }
+          }
+        } catch {}
+      }
     } catch (err) {
       console.warn('⚠️ [TripMate] Cloud data sync error:', err.message);
     }
-  }, []);
+  }, [user?._id, user?.id, persistPendingBreaches]);
 
   // Health check & session verification on startup
   useEffect(() => {
@@ -708,12 +932,14 @@ export function AppProvider({ children }) {
                 setUser(res.user);
                 setIsAuthenticated(true);
                 setIsDemoMode(false);
-                fetchCloudData();
+                const accId = String(res.user._id || res.user.id || '');
+                fetchCloudData(accId);
               }
             })
             .catch(() => {
               if (!mounted) return;
               removeToken();
+              resetRuntimeSafetyState();
               setIsAuthenticated(false);
               setActivePage('landing');
             });
@@ -725,8 +951,13 @@ export function AppProvider({ children }) {
       });
 
     const handleAuthExpired = () => {
+      const currentAcc = getCurrentAccountId();
+      resetRuntimeSafetyState(currentAcc);
       setIsAuthenticated(false);
       setIsDemoMode(false);
+      setDangerZones([]);
+      setGeofenceEventLogs([]);
+      setEmergencySession(EMPTY_EMERGENCY_SESSION);
       setActivePage('landing');
       addToast('Session Expired', 'Your cloud session expired. Please sign in again.', 'warning');
     };
@@ -736,7 +967,7 @@ export function AppProvider({ children }) {
       mounted = false;
       window.removeEventListener('tripmate:auth-expired', handleAuthExpired);
     };
-  }, [fetchCloudData]);
+  }, [fetchCloudData, resetRuntimeSafetyState, getCurrentAccountId]);
 
   // Auth Action Handlers
   const loginUser = async (email, password) => {
@@ -744,6 +975,8 @@ export function AppProvider({ children }) {
     try {
       const res = await api.auth.login({ email, password });
       if (res.token) {
+        const previousAcc = getCurrentAccountId();
+        resetRuntimeSafetyState(previousAcc);
         setToken(res.token);
         setUser(res.user);
         setIsAuthenticated(true);
@@ -752,9 +985,10 @@ export function AppProvider({ children }) {
         setCheckInLogs([]);
         setSosLogs([]);
         setGeofenceEventLogs([]);
-        setActiveDangerBreach(null);
-        setEmergencySession(DEFAULT_EMERGENCY_SESSION);
-        await fetchCloudData();
+        setDangerZones([]);
+        setEmergencySession(EMPTY_EMERGENCY_SESSION);
+        const nextAcc = String(res.user._id || res.user.id || '');
+        await fetchCloudData(nextAcc);
         setActivePage('overview');
         return res;
       }
@@ -768,6 +1002,8 @@ export function AppProvider({ children }) {
     try {
       const res = await api.auth.register(formData);
       if (res.token) {
+        const previousAcc = getCurrentAccountId();
+        resetRuntimeSafetyState(previousAcc);
         setToken(res.token);
         setUser(res.user);
         setIsAuthenticated(true);
@@ -776,9 +1012,10 @@ export function AppProvider({ children }) {
         setCheckInLogs([]);
         setSosLogs([]);
         setGeofenceEventLogs([]);
-        setActiveDangerBreach(null);
-        setEmergencySession(DEFAULT_EMERGENCY_SESSION);
-        await fetchCloudData();
+        setDangerZones([]);
+        setEmergencySession(EMPTY_EMERGENCY_SESSION);
+        const nextAcc = String(res.user._id || res.user.id || '');
+        await fetchCloudData(nextAcc);
         setActivePage('overview');
         return res;
       }
@@ -788,20 +1025,30 @@ export function AppProvider({ children }) {
   };
 
   const logoutUser = () => {
+    const currentAcc = getCurrentAccountId();
+    // Privacy-first: explicitly stop group location sharing on backend before clearing JWT token
+    if (isAuthenticated && isBackendConnected) {
+      api.groups.stopAllLocationSharing().catch(() => {});
+    }
     api.auth.logout();
+    resetRuntimeSafetyState(currentAcc);
     setIsAuthenticated(false);
     setIsDemoMode(false);
     setUser({ name: 'Traveler', email: '', homeCity: 'Vidisha, Madhya Pradesh', homeCountry: 'India' });
     setJourneys([]);
     setSavedPlaces([]);
     setTrustedContacts([]);
+    setDangerZones([]);
+    setTravelGroups([]);
+    setPendingGroupInvites([]);
+    setGroupNotifications([]);
+    setLastSafetyEventsSync(null);
     setSummaryStats({ totalDistanceKm: 0, totalDurationHours: 0, totalCo2Kg: 0, journeysCompleted: 0 });
     setRecentJourneys([]);
     setCheckInLogs([]);
     setSosLogs([]);
     setGeofenceEventLogs([]);
-    setActiveDangerBreach(null);
-    setEmergencySession(DEFAULT_EMERGENCY_SESSION);
+    setEmergencySession(EMPTY_EMERGENCY_SESSION);
     setJourneyLiveState({ status: 'idle', activeSegmentIndex: 0, journeyId: null });
     setActiveJourneyId('');
     setActivePage('landing');
@@ -811,46 +1058,46 @@ export function AppProvider({ children }) {
       localStorage.removeItem(STORAGE_KEYS.EMERGENCY_SESSION);
       localStorage.removeItem(STORAGE_KEYS.LIVE_STATE);
       localStorage.removeItem(STORAGE_KEYS.GEOFENCE_LOGS);
+      localStorage.removeItem(`${STORAGE_KEYS.PENDING_BREACHES_PREFIX}${currentAcc}`);
     } catch {}
     addToast('Signed Out', 'You have been signed out of your cloud account.', 'info');
   };
 
   // Explicit Guest Demo Mode initialization
   const enterDemoMode = () => {
+    resetRuntimeSafetyState();
     setIsDemoMode(true);
     setIsAuthenticated(false);
     setUser(INITIAL_USER);
     setJourneys(INITIAL_JOURNEYS);
     setSavedPlaces(INITIAL_SAVED_PLACES);
     setTrustedContacts(INITIAL_TRUSTED_CONTACTS);
+    setDangerZones(INITIAL_DANGER_ZONES);
+    setGeofenceEventLogs(INITIAL_GEOFENCE_LOGS);
+    setEmergencySession(DEFAULT_EMERGENCY_SESSION);
     setSummaryStats(INITIAL_SUMMARY_STATS);
     setRecentJourneys(INITIAL_RECENT_JOURNEYS);
+    setTravelGroups([]);
+    setPendingGroupInvites([]);
+    setGroupNotifications([]);
     setCheckInLogs([
       {
         id: 'chk-1',
         timestamp: 'Today, 10:15 AM',
-        location: 'Gion District, Kyoto',
-        status: 'Safe & Active',
-        note: 'Checked in at Shirakawa Canal bridge. Battery 88%.',
+        location: 'Bhopal Junction, Madhya Pradesh',
+        status: 'Demo Check-in',
+        note: 'Boarded Pink City Express platform sector (Demo).',
         battery: '88%',
       },
-      {
-        id: 'chk-2',
-        timestamp: 'Yesterday, 07:30 PM',
-        location: 'Kiyomizu-dera, Kyoto',
-        status: 'Safe & Active',
-        note: 'Evening temple illumination finished. Heading to dinner.',
-        battery: '74%',
-      },
     ]);
-    setActiveJourneyId('journey-campus-commute');
+    setActiveJourneyId('journey-bhopal-jaipur-demo');
     setJourneyLiveState({
       status: 'in_progress',
-      startTime: '09:15 AM',
+      startTime: '08:30 PM',
       startedDate: '2026-10-28',
-      activeSegmentIndex: 1,
-      elapsedMinutes: 145,
-      journeyId: 'journey-campus-commute',
+      activeSegmentIndex: 0,
+      elapsedMinutes: 45,
+      journeyId: 'journey-bhopal-jaipur-demo',
     });
     setActivePage('overview');
   };
@@ -1084,6 +1331,45 @@ export function AppProvider({ children }) {
         console.warn('Backend place add failed', e.message);
       }
     }
+  };
+
+  const addSavedPlaceToTrip = async (savedPlace, targetJourneyId) => {
+    const journey = journeys.find((j) => (j.id || j._id) === targetJourneyId);
+    if (!journey || !savedPlace) return null;
+
+    const catRaw = (savedPlace.category || '').toLowerCase();
+    const mappedCat = catRaw.includes('rest') || catRaw.includes('din')
+      ? 'restaurant'
+      : catRaw.includes('shop')
+      ? 'shopping'
+      : catRaw.includes('transit') || catRaw.includes('check') || catRaw.includes('hotel')
+      ? 'other'
+      : 'attraction';
+
+    const existingTripPlaces = journey.places || [];
+    const duplicateInTrip = existingTripPlaces.some(
+      (p) => (p.title || '').trim().toLowerCase() === (savedPlace.name || '').trim().toLowerCase()
+    );
+    if (duplicateInTrip) {
+      addToast('Already in Trip', `"${savedPlace.name}" is already linked in "${journey.title}".`, 'info');
+      return journey;
+    }
+
+    await addPlaceToJourney(targetJourneyId, {
+      title: savedPlace.name,
+      category: mappedCat,
+      address: savedPlace.address || `${savedPlace.city || ''}${savedPlace.country ? `, ${savedPlace.country}` : ''}`,
+      coords: savedPlace.coords || (savedPlace.lat != null && savedPlace.lng != null ? [savedPlace.lat, savedPlace.lng] : undefined),
+      notes: savedPlace.notes || '',
+      source: savedPlace.source || 'saved_place',
+    });
+
+    const spId = savedPlace.id || savedPlace._id;
+    const jTitle = journey.title || 'Selected Trip';
+    if (spId) {
+      await editSavedPlace(spId, { tripId: targetJourneyId, tripTitle: jTitle }).catch(() => {});
+    }
+    return journey;
   };
 
   const togglePlaceVisited = async (journeyId, placeId) => {
@@ -1703,21 +1989,31 @@ export function AppProvider({ children }) {
   };
 
   const addSavedPlace = async (newPlaceData) => {
+    const resolvedType =
+      newPlaceData.placeType === 'safe_zone' || newPlaceData.isSafeZone === true
+        ? 'safe_zone'
+        : 'saved_place';
     if (isAuthenticated && isBackendConnected) {
       try {
         const payload = {
           name: newPlaceData.name,
-          category: newPlaceData.category || 'Hotel',
-          city: newPlaceData.city || 'Kyoto',
-          country: newPlaceData.country || 'Japan',
+          category: newPlaceData.category || (resolvedType === 'safe_zone' ? 'Checkpoint' : 'Tourist Attraction'),
+          placeType: resolvedType,
+          source: newPlaceData.source || 'manual',
+          externalId: newPlaceData.externalId || '',
+          tripId: newPlaceData.tripId || '',
+          tripTitle: newPlaceData.tripTitle || '',
+          isSafeZone: resolvedType === 'safe_zone',
+          city: newPlaceData.city || user?.homeCity || 'Vidisha',
+          country: newPlaceData.country || user?.homeCountry || 'India',
           address: newPlaceData.address || '',
-          rating: parseFloat(newPlaceData.rating) || 4.8,
-          hours: newPlaceData.hours || '24/7 Access',
+          rating: parseFloat(newPlaceData.rating) || 4.6,
+          hours: newPlaceData.hours || 'Standard Hours',
           tags: newPlaceData.tags,
           notes: newPlaceData.notes || '',
           radiusMeters: parseInt(newPlaceData.radiusMeters, 10) || 250,
-          lat: newPlaceData.coords ? newPlaceData.coords[0] : (parseFloat(newPlaceData.lat) || 35.0116),
-          lng: newPlaceData.coords ? newPlaceData.coords[1] : (parseFloat(newPlaceData.lng) || 135.7681),
+          lat: newPlaceData.coords ? newPlaceData.coords[0] : (parseFloat(newPlaceData.lat) || 23.5251),
+          lng: newPlaceData.coords ? newPlaceData.coords[1] : (parseFloat(newPlaceData.lng) || 77.8081),
           imageUrl: newPlaceData.imageUrl,
           isMustVisit: Boolean(newPlaceData.isMustVisit),
         };
@@ -1725,42 +2021,71 @@ export function AppProvider({ children }) {
         if (res.place) {
           const cloudP = { ...res.place, id: res.place.id || res.place._id, coords: [res.place.lat, res.place.lng] };
           setSavedPlaces((prev) => [cloudP, ...prev]);
-          addToast('Saved to Database', `Safe Zone "${cloudP.name}" added to cloud profile.`, 'success');
+          addToast(
+            'Saved to Database',
+            `${resolvedType === 'safe_zone' ? 'Safe Zone' : 'Bookmark'} "${cloudP.name}" saved to your account.`,
+            'success'
+          );
           return cloudP;
         }
       } catch (err) {
         console.error('Backend place create failed:', err);
-        addToast('Save Failed', err.message || 'Could not save place to server.', 'error');
+        addToast('Save Failed', err.message || 'Could not save place to server.', err.status === 409 ? 'info' : 'error');
         throw err;
       }
     }
 
+    const newLat = newPlaceData.coords ? newPlaceData.coords[0] : (parseFloat(newPlaceData.lat) || 23.5251);
+    const newLng = newPlaceData.coords ? newPlaceData.coords[1] : (parseFloat(newPlaceData.lng) || 77.8081);
+    const isDuplicate = savedPlaces.some((p) => {
+      if ((p.placeType || (p.isSafeZone ? 'safe_zone' : 'saved_place')) !== resolvedType) return false;
+      if (newPlaceData.externalId && p.externalId && p.externalId === String(newPlaceData.externalId)) return true;
+      const sameName = p.name?.trim().toLowerCase() === newPlaceData.name?.trim().toLowerCase();
+      const closeCoords = Math.abs((p.lat ?? p.coords?.[0] ?? 0) - newLat) < 0.001 && Math.abs((p.lng ?? p.coords?.[1] ?? 0) - newLng) < 0.001;
+      return sameName && closeCoords;
+    });
+    if (isDuplicate) {
+      addToast('Already Saved', `"${newPlaceData.name}" is already in your collection.`, 'info');
+      return null;
+    }
+
     const newPlace = {
-      id: 'sp-' + Date.now(),
+      id: (resolvedType === 'safe_zone' ? 'sz-' : 'sp-') + Date.now(),
       name: newPlaceData.name,
-      category: newPlaceData.category || 'Tourist Spot',
-      city: newPlaceData.city || 'Kyoto',
-      country: newPlaceData.country || 'Japan',
+      category: newPlaceData.category || (resolvedType === 'safe_zone' ? 'Checkpoint' : 'Tourist Attraction'),
+      placeType: resolvedType,
+      source: newPlaceData.source || 'manual',
+      externalId: newPlaceData.externalId || '',
+      city: newPlaceData.city || user?.homeCity || 'Vidisha',
+      country: newPlaceData.country || user?.homeCountry || 'India',
       address: newPlaceData.address || 'Address provided by traveler',
-      rating: parseFloat(newPlaceData.rating) || 4.8,
+      rating: parseFloat(newPlaceData.rating) || 4.6,
       reviewsCount: 1,
       tags: Array.isArray(newPlaceData.tags)
         ? newPlaceData.tags
         : typeof newPlaceData.tags === 'string'
         ? newPlaceData.tags.split(',').map((t) => t.trim()).filter(Boolean)
-        : ['Custom Safe Zone'],
+        : [resolvedType === 'safe_zone' ? 'Safe Haven' : 'Saved Bookmark'],
       hours: newPlaceData.hours || 'Standard Hours',
-      coords: newPlaceData.coords || [35.0116, 135.7681],
+      coords: [newLat, newLng],
+      lat: newLat,
+      lng: newLng,
       radiusMeters: parseInt(newPlaceData.radiusMeters, 10) || 250,
-      isSafeZone: newPlaceData.isSafeZone !== undefined ? newPlaceData.isSafeZone : true,
+      isSafeZone: resolvedType === 'safe_zone',
       currentStatus: 'outside',
       notes: newPlaceData.notes || '',
-      imageUrl: newPlaceData.imageUrl || 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=600&q=80',
-      tripId: newPlaceData.tripId || activeJourneyId,
+      imageUrl: newPlaceData.imageUrl || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=600&q=80',
+      tripId: newPlaceData.tripId || '',
+      tripTitle: newPlaceData.tripTitle || '',
       isMustVisit: newPlaceData.isMustVisit !== undefined ? newPlaceData.isMustVisit : true,
     };
     setSavedPlaces((prev) => [newPlace, ...prev]);
-    addToast('Safe Zone Created', `${newPlace.name} (${newPlace.radiusMeters}m geofence) added to safe zones.`, 'success');
+    addToast(
+      resolvedType === 'safe_zone' ? 'Safe Zone Created' : 'Place Saved',
+      `${newPlace.name} added cleanly.`,
+      'success'
+    );
+    return newPlace;
   };
 
   const editSavedPlace = async (placeId, updatedData) => {
@@ -1930,7 +2255,7 @@ export function AppProvider({ children }) {
       eventType: eventType,
       timestamp: `Today, ${timeStr}`,
       radiusMeters: place.radiusMeters || 250,
-      coords: place.coords || [35.0116, 135.7681],
+      coords: place.coords || [23.5251, 77.8081],
       note: `Simulated Geofence Trigger: ${
         isEntry ? 'Crossed safe boundary inward' : 'Departed designated boundary'
       } for ${place.name} (${place.radiusMeters || 250}m perimeter).`,
@@ -1946,28 +2271,44 @@ export function AppProvider({ children }) {
     );
   };
 
-  const clearGeofenceEventLogs = () => {
+  const clearGeofenceEventLogs = async () => {
     setGeofenceEventLogs([]);
-    addToast('Event History Cleared', 'Geofence simulation history cleared.', 'info');
+    if (isAuthenticated && isBackendConnected) {
+      try {
+        await api.geofenceEvents.clearAll();
+      } catch (err) {
+        console.warn('Failed to clear cloud geofence history:', err.message);
+      }
+    }
+    addToast('Event History Cleared', 'Geofence event history cleared.', 'info');
   };
 
-  // Simulated Safety Check-in Ping
+  // Safety Check-in Ping (local / simulated log)
   const sendSafetyCheckInPing = (customNote = '') => {
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const locationName = activeJourney?.currentLocation?.name || 'Current Safe Transit Zone';
+    const hasLiveGps = Boolean(liveGpsState.isTracking && liveGpsState.liveGps?.coords);
+    const locationName = hasLiveGps
+      ? `${liveGpsState.liveGps.lat.toFixed(4)}, ${liveGpsState.liveGps.lng.toFixed(4)} (Live GPS)`
+      : activeJourney?.currentLocation?.name || (user?.homeCity ? `${user.homeCity}` : 'Location unavailable');
 
     const newPing = {
       id: 'chk-' + Date.now(),
       timestamp: `Today, ${timeStr}`,
       location: locationName,
-      status: 'Safe & Verified',
-      note: customNote || 'Automated safety confirmation sent to emergency contacts.',
-      battery: '91%',
+      status: isDemoMode ? 'Safe & Verified (Demo)' : 'Check-in Logged Locally (No SMS Gateway)',
+      note: customNote || (isDemoMode ? 'Automated safety confirmation (demo mode).' : 'Local safety check-in recorded.'),
+      battery: isDemoMode ? '91%' : 'Not reported',
     };
 
     setCheckInLogs((prev) => [newPing, ...prev]);
-    addToast('Check-in Broadcast Sent (Simulated)', `Contacts notified that you are safe at ${locationName}.`, 'success');
+    addToast(
+      isDemoMode ? 'Check-in Broadcast Sent (Simulated)' : 'Safety Check-In Logged',
+      isDemoMode
+        ? `Demo contacts notified that you are safe at ${locationName}.`
+        : `Safety check-in recorded locally for ${locationName}. External notification service unavailable.`,
+      isDemoMode ? 'success' : 'info'
+    );
 
     try {
       confetti({
@@ -1993,15 +2334,34 @@ export function AppProvider({ children }) {
     if (bypassCountdown) {
       const now = new Date();
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const hasLiveLoc = Boolean(activeJourney?.currentLocation?.coords);
-      const sampleLoc = {
-        name: activeJourney?.currentLocation?.name || (user?.homeCity ? `${user.homeCity} Area` : 'Vidisha Area'),
-        address: activeJourney?.hotelInfo?.address || (user?.homeCity ? `${user.homeCity}, India` : 'Vidisha, India'),
-        coords: activeJourney?.currentLocation?.coords || [23.5350, 77.8150],
-        accuracy: hasLiveLoc ? '±12m (Device GPS)' : 'Default Location (GPS not active)',
-        region: user?.homeCountry || 'India',
-        obtained: hasLiveLoc,
-      };
+      const hasLiveGps = Boolean(liveGpsState.isTracking && liveGpsState.liveGps?.coords);
+
+      const sampleLoc = isDemoMode
+        ? {
+            name: activeJourney?.currentLocation?.name || 'Bhopal Junction Railway Complex (Demo)',
+            address: 'Platform 1, Bhopal Junction, Madhya Pradesh',
+            coords: activeJourney?.currentLocation?.coords || [23.2689, 77.4126],
+            accuracy: '±8m (Demo Simulation)',
+            region: 'Madhya Pradesh, India (Demo Mode)',
+            obtained: true,
+          }
+        : hasLiveGps
+        ? {
+            name: 'Live Device GPS Fix',
+            address: `${user?.homeCity || ''}${user?.homeCountry ? `, ${user.homeCountry}` : ''}`.replace(/^, /, '') || 'Foreground Browser Geolocation',
+            coords: liveGpsState.liveGps.coords,
+            accuracy: `±${liveGpsState.liveGps.accuracy}m (Foreground Browser GPS)`,
+            region: user?.homeCountry || 'India',
+            obtained: true,
+          }
+        : {
+            name: 'Live GPS Position Not Acquired',
+            address: 'Enable Live GPS on the map to capture device coordinates.',
+            coords: null,
+            accuracy: 'Unavailable (Live GPS not active)',
+            region: user?.homeCountry || 'India',
+            obtained: false,
+          };
 
       const activeContacts = trustedContacts.filter((c) => c.notifyOnSos !== false);
       const isDemo = isDemoMode;
@@ -2027,9 +2387,9 @@ export function AppProvider({ children }) {
           phone: c.phone,
           relation: c.relation,
           channel: 'SMS Gateway',
-          status: 'Not sent — notification service unavailable (No SMS gateway configured)',
+          status: NOTIFICATION_UNAVAILABLE_STATUS,
           timestamp: 'Just now',
-          payloadPreview: `TRIPMATE EMERGENCY SOS: Distress alert for ${user?.name || 'Traveler'} at ${sampleLoc.name} (${sampleLoc.coords.join(', ')}). No SMS gateway configured.`,
+          payloadPreview: `TRIPMATE SOS LOG: ${user?.name || 'Traveler'} activated SOS (${sampleLoc.coords ? sampleLoc.coords.join(', ') : 'GPS unavailable'}). Notification service unavailable — contact directly via phone/112.`,
         }));
       } else {
         deliveries = [
@@ -2046,6 +2406,20 @@ export function AppProvider({ children }) {
         ];
       }
 
+      const optedInGroups = travelGroups.filter((g) => g.myPrivacy?.shareSafetyEventsWithGroup === true);
+      const actionsPerformed = [
+        'Recorded SOS_ACTIVATED in local safety session log',
+        sampleLoc.obtained
+          ? `Captured GPS coordinates (${sampleLoc.coords[0].toFixed(4)}, ${sampleLoc.coords[1].toFixed(4)})`
+          : 'Foreground Live GPS not acquired (no location permissions or tracking off)',
+        isAuthenticated && isBackendConnected
+          ? 'Saved SOS safety event to MongoDB account log'
+          : 'Running in offline / local demo sandbox mode',
+        optedInGroups.length > 0 && isAuthenticated && isBackendConnected
+          ? `Posted in-app SOS notice to ${optedInGroups.length} opted-in Travel Group${optedInGroups.length === 1 ? '' : 's'}`
+          : 'No external SMS or push gateway configured (direct dialing required)',
+      ];
+
       setEmergencySession({
         isActive: true,
         startedAt: timeStr,
@@ -2053,19 +2427,47 @@ export function AppProvider({ children }) {
         elapsedSeconds: 0,
         sampleLocation: sampleLoc,
         mockAlertDeliveries: deliveries,
-        medicalIceSummary: 'Regional Emergency Service: 112 (India) | Medical Profile: Standard',
+        consentedGroupsNotified: optedInGroups.map((g) => ({
+          id: g.id,
+          name: g.name,
+          memberCount: g.members?.length || 1,
+        })),
+        actionsPerformed,
+        medicalIceSummary: isDemo
+          ? 'Blood: O+ | Emergency Helpline: 112 (India ERSS) | Demo Vault'
+          : `Regional Emergency Helpline: ${user?.homeCountry === 'India' ? '112 (India ERSS)' : 'Local Emergency Dispatch'}`,
       });
 
       const newSosLog = {
         id: 'sos-' + Date.now(),
+        eventType: 'SOS_ACTIVATED',
         timestamp: `Today, ${timeStr}`,
-        type: isDemo ? 'DEMO EMERGENCY SOS BROADCAST' : 'EMERGENCY SOS ALERT',
-        location: `${sampleLoc.name} (${sampleLoc.coords.join(', ')})`,
+        type: isDemo ? 'DEMO EMERGENCY SOS BROADCAST' : 'SOS_ACTIVATED',
+        location: sampleLoc.coords ? `${sampleLoc.name} (${sampleLoc.coords.join(', ')})` : sampleLoc.name,
         contactsAlerted: deliveries.map((d) => `${d.name} (${d.phone}) - ${d.status}`),
-        status: isDemo ? 'Demo Emergency Session Running' : 'Emergency Session Active (Local Broadcast Only)',
+        status: isDemo ? 'Demo Emergency Session Running' : 'SOS Active (External Notification Unavailable)',
       };
 
       setSosLogs((prev) => [newSosLog, ...prev]);
+
+      // Record SOS_ACTIVATED as a distinct safety event type (separate from danger-zone ESCALATION_TRIGGERED)
+      persistGeofenceEvents([
+        {
+          id: `sos-evt-${Date.now()}`,
+          placeId: 'sos-manual',
+          placeName: sampleLoc.name,
+          category: 'Emergency SOS',
+          eventType: 'SOS_ACTIVATED',
+          timestamp: `Today, ${timeStr}`,
+          occurredAt: new Date().toISOString(),
+          radiusMeters: 0,
+          coords: sampleLoc.coords || undefined,
+          deliveryStatus: isDemo ? 'Demo Simulation' : NOTIFICATION_UNAVAILABLE_STATUS,
+          note: `Manual SOS activation by user (${sampleLoc.coords ? `${sampleLoc.coords[0].toFixed(4)}, ${sampleLoc.coords[1].toFixed(4)}` : 'Location unavailable'}). ${isDemo ? 'Demo mode.' : NOTIFICATION_UNAVAILABLE_STATUS}`,
+          isSimulated: Boolean(isDemo),
+        },
+      ]);
+
       setIsSosModalOpen(false);
       setSosCountdown(null);
       setSosActive(true);
@@ -2074,7 +2476,7 @@ export function AppProvider({ children }) {
         isDemo ? 'DEMO EMERGENCY SESSION ACTIVE' : 'EMERGENCY SOS ACTIVATED',
         isDemo
           ? 'Demonstration mode active. Real emergency lines are NEVER contacted.'
-          : 'Emergency protocol active. External notification service is unavailable; alert logged locally.',
+          : 'SOS logged locally. External notification service is unavailable; dial 112 or contact trusted contacts directly.',
         'warning'
       );
     } else {
@@ -2103,7 +2505,7 @@ export function AppProvider({ children }) {
 
     addToast(
       'Emergency Session Ended',
-      `Simulated distress protocol terminated after ${durationStr}. System restored to safe standby mode.`,
+      `Emergency session ended after ${durationStr}. Restored to standby mode.`,
       'info'
     );
   };
@@ -2368,24 +2770,24 @@ export function AppProvider({ children }) {
     setTrustedContacts(INITIAL_TRUSTED_CONTACTS);
     setEmergencySession(DEFAULT_EMERGENCY_SESSION);
     setGeofenceEventLogs(INITIAL_GEOFENCE_LOGS);
-    setActiveJourneyId('kyoto-2026');
+    setActiveJourneyId('journey-bhopal-jaipur-demo');
     setSummaryStats(INITIAL_SUMMARY_STATS);
     setRecentJourneys(INITIAL_RECENT_JOURNEYS);
     setJourneyLiveState({
       status: 'in_progress',
-      startTime: '09:15 AM',
+      startTime: '08:30 PM',
       startedDate: '2026-10-28',
-      activeSegmentIndex: 1,
-      elapsedMinutes: 145,
-      journeyId: 'kyoto-2026',
+      activeSegmentIndex: 0,
+      elapsedMinutes: 45,
+      journeyId: 'journey-bhopal-jaipur-demo',
     });
     setCheckInLogs([
       {
         id: 'chk-1',
         timestamp: 'Today, 10:15 AM',
-        location: 'Gion District, Kyoto',
-        status: 'Safe & Active',
-        note: 'Checked in at Shirakawa Canal bridge. Battery 88%.',
+        location: 'Bhopal Junction, Madhya Pradesh',
+        status: 'Demo Check-in',
+        note: 'Boarded Pink City Express platform sector (Demo).',
         battery: '88%',
       },
     ]);
@@ -2441,180 +2843,226 @@ export function AppProvider({ children }) {
     }, { silent: true });
   };
 
-  // Helper Haversine distance in meters
-  const calculateDistanceMeters = (lat1, lon1, lat2, lon2) => {
-    const R = 6371e3; // metres
-    const φ1 = (lat1 * Math.PI) / 180;
-    const φ2 = (lat2 * Math.PI) / 180;
-    const Δφ = ((lat2 - lat1) * Math.PI) / 180;
-    const Δλ = ((lon2 - lon1) * Math.PI) / 180;
+  // Report Live GPS telemetry state from InteractiveMap and handle disabled/denied states cleanly
+  const reportLiveGpsUpdate = useCallback((gpsPayload) => {
+    setLiveGpsState((prev) => ({ ...prev, ...gpsPayload }));
 
-    const a =
-      Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-      Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    // If tracking stops or browser permission is denied/unavailable, cancel unverified live countdowns and clear inside tracking
+    if (
+      gpsPayload.isTracking === false ||
+      gpsPayload.gpsStatus === 'denied' ||
+      gpsPayload.gpsStatus === 'unavailable'
+    ) {
+      const hasLiveWarning = (geofenceRuntimeRef.current.activeBreaches || []).some(
+        (b) => b.status === 'warning' && !b.isSimulatedTest
+      );
 
-    return R * c;
-  };
+      geofenceRuntimeRef.current = {
+        ...geofenceRuntimeRef.current,
+        insideZoneIds: new Set(),
+        escalatedZoneIds: new Set(),
+        activeBreaches: (geofenceRuntimeRef.current.activeBreaches || []).filter(
+          (b) => b.isSimulatedTest || b.status !== 'warning'
+        ),
+      };
 
-  // Evaluate Danger Zones against GPS position
-  const evaluateDangerZones = useCallback((userCoords, accuracy = 20) => {
-    if (!userCoords || userCoords.length !== 2 || isNaN(userCoords[0]) || isNaN(userCoords[1])) return;
-    // Buffer against inaccurate GPS signals (>80m accuracy is too coarse for precise perimeter monitoring)
-    if (accuracy > 80) return;
+      if (hasLiveWarning) {
+        const nowMs = Date.now();
+        const timeStr = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const reasonText =
+          gpsPayload.gpsStatus === 'denied'
+            ? 'GPS location permission was denied'
+            : gpsPayload.gpsStatus === 'unavailable'
+            ? 'GPS position became unavailable'
+            : 'Live GPS tracking was disabled';
 
-    const [uLat, uLng] = userCoords;
-    const now = Date.now();
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    dangerZones.forEach((zone) => {
-      if (!zone.isActive) return;
-      const zoneCoords = zone.coords || [zone.lat, zone.lng];
-      if (!zoneCoords || zoneCoords.length !== 2 || isNaN(zoneCoords[0]) || isNaN(zoneCoords[1])) return;
-
-      const dist = calculateDistanceMeters(uLat, uLng, zoneCoords[0], zoneCoords[1]);
-      const effectiveRadius = zone.radiusMeters || 300;
-      const isInside = dist <= effectiveRadius;
-      const wasInside = insideDangerZonesRef.current.has(zone.id);
-
-      const suppressUntil = suppressedDangerZonesRef.current.get(zone.id) || 0;
-      const isSuppressed = now < suppressUntil;
-
-      if (isInside && !wasInside) {
-        insideDangerZonesRef.current.add(zone.id);
-
-        if (!isSuppressed) {
-          const entryLog = {
-            id: 'geo-' + Date.now(),
-            placeId: zone.id,
-            placeName: zone.name,
+        persistGeofenceEvents([
+          {
+            id: `geo-${nowMs}-gps-stop`,
+            placeId: 'gps-monitor',
+            placeName: 'Danger-Zone Monitoring',
             category: 'Danger Zone',
-            hazardType: zone.hazardType || 'Hazard Zone',
-            eventType: 'DANGER_ENTRY',
+            eventType: 'COUNTDOWN_INTERRUPTED',
             timestamp: `Today, ${timeStr}`,
-            radiusMeters: zone.radiusMeters || 300,
-            coords: userCoords,
-            note: `WARNING: Entered hazard zone "${zone.name}" (${zone.hazardType || 'Hazard'}, ${zone.radiusMeters || 300}m radius). 60s safety countdown initiated.`,
-            isSimulated: isDemoMode,
-          };
-          setGeofenceEventLogs((prev) => [entryLog, ...prev]);
-
-          setActiveDangerBreach({
-            zone: zone,
-            enteredAt: timeStr,
-            remainingSeconds: 60,
-            status: 'warning',
-          });
-
-          addToast(
-            '⚠️ DANGER ZONE DETECTED',
-            `Entered ${zone.name} (${zone.hazardType || 'Hazard'}). 60s safety countdown active.`,
-            'warning'
-          );
-        }
-      } else if (!isInside && wasInside) {
-        insideDangerZonesRef.current.delete(zone.id);
-
-        const exitLog = {
-          id: 'geo-' + Date.now(),
-          placeId: zone.id,
-          placeName: zone.name,
-          category: 'Danger Zone',
-          hazardType: zone.hazardType || 'Hazard Zone',
-          eventType: 'DANGER_EXIT',
-          timestamp: `Today, ${timeStr}`,
-          radiusMeters: zone.radiusMeters || 300,
-          coords: userCoords,
-          note: `Departed hazard zone "${zone.name}". Safety countdown aborted.`,
-          isSimulated: isDemoMode,
-        };
-        setGeofenceEventLogs((prev) => [exitLog, ...prev]);
-
-        setActiveDangerBreach((prev) => (prev && prev.zone.id === zone.id ? null : prev));
-        addToast(
-          'Departed Danger Zone',
-          `You have moved outside the boundary of ${zone.name}.`,
-          'info'
-        );
+            occurredAt: new Date(nowMs).toISOString(),
+            radiusMeters: 0,
+            note: `Active 60s hazard countdown cancelled because ${reasonText}.`,
+            isSimulated: Boolean(isDemoMode),
+          },
+        ]);
       }
+
+      setActiveDangerBreaches(geofenceRuntimeRef.current.activeBreaches);
+      persistPendingBreaches(geofenceRuntimeRef.current.activeBreaches);
+    }
+  }, [isDemoMode, persistGeofenceEvents, persistPendingBreaches]);
+
+  const stopLiveTracking = useCallback(() => {
+    setTrackingResetNonce((n) => n + 1);
+    reportLiveGpsUpdate({
+      isTracking: false,
+      gpsStatus: 'idle',
+      liveGps: null,
+      gpsError: null,
     });
-  }, [dangerZones, isDemoMode]);
+  }, [reportLiveGpsUpdate]);
 
-  // Action: User confirms "I'm Safe"
-  const confirmDangerZoneSafe = () => {
-    if (!activeDangerBreach) return;
-    const zone = activeDangerBreach.zone;
-    const now = Date.now();
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  // Evaluate Danger Zones against GPS position using pure deterministic engine
+  const evaluateDangerZones = useCallback((userCoords, accuracy = 20) => {
+    const accountId = getCurrentAccountId();
+    const res = evaluateGpsAgainstDangerZones(geofenceRuntimeRef.current, {
+      coords: userCoords,
+      accuracy,
+      dangerZones,
+      nowMs: Date.now(),
+      isDemoMode,
+      accountId,
+    });
 
-    // Suppress for 15 minutes
-    suppressedDangerZonesRef.current.set(zone.id, now + 15 * 60 * 1000);
+    if (res.skipped) return;
 
-    const safeLog = {
-      id: 'geo-' + Date.now(),
-      placeId: zone.id,
-      placeName: zone.name,
-      category: 'Danger Zone',
-      hazardType: zone.hazardType || 'Hazard Zone',
-      eventType: 'SAFETY_CONFIRMED',
-      timestamp: `Today, ${timeStr}`,
-      radiusMeters: zone.radiusMeters || 300,
-      coords: zone.coords,
-      note: `User confirmed safety in hazard zone "${zone.name}". Escalation suppressed for 15 minutes.`,
-      isSimulated: isDemoMode,
-    };
-    setGeofenceEventLogs((prev) => [safeLog, ...prev]);
+    geofenceRuntimeRef.current = res.state;
+    setActiveDangerBreaches(res.state.activeBreaches);
+    persistPendingBreaches(res.state.activeBreaches, accountId);
 
-    setActiveDangerBreach(null);
-    addToast(
-      'Safety Confirmed',
-      `You marked yourself safe in ${zone.name}. Alerts paused for 15 minutes.`,
-      'success'
-    );
+    if (res.newEvents.length > 0) {
+      persistGeofenceEvents(res.newEvents);
+    }
+    if (res.toasts.length > 0) {
+      const t = res.toasts[0];
+      addToast(t.title, t.message, t.type);
+    }
+  }, [dangerZones, isDemoMode, getCurrentAccountId, persistPendingBreaches, persistGeofenceEvents]);
+
+  // Action: User confirms "I'm Safe" for specific zone (or primary active breach)
+  const confirmDangerZoneSafe = (targetZoneId = null) => {
+    const zoneId = targetZoneId || getZoneId(activeDangerBreach?.zone);
+    if (!zoneId) return;
+
+    const res = confirmBreachSafe(geofenceRuntimeRef.current, {
+      zoneId,
+      nowMs: Date.now(),
+      isDemoMode,
+    });
+
+    geofenceRuntimeRef.current = res.state;
+    setActiveDangerBreaches(res.state.activeBreaches);
+    persistPendingBreaches(res.state.activeBreaches);
+
+    if (res.newEvents.length > 0) {
+      persistGeofenceEvents(res.newEvents);
+    }
+    if (res.toasts.length > 0) {
+      const t = res.toasts[0];
+      addToast(t.title, t.message, t.type);
+    }
   };
 
-  const dismissDangerBreach = () => {
-    setActiveDangerBreach(null);
+  const dismissDangerBreach = (targetZoneId = null) => {
+    const zoneId = targetZoneId || getZoneId(activeDangerBreach?.zone);
+    if (!zoneId) {
+      geofenceRuntimeRef.current = { ...geofenceRuntimeRef.current, activeBreaches: [] };
+      setActiveDangerBreaches([]);
+      persistPendingBreaches([]);
+      return;
+    }
+
+    const nextBreaches = (geofenceRuntimeRef.current.activeBreaches || []).filter(
+      (b) => getZoneId(b.zone) !== zoneId
+    );
+    geofenceRuntimeRef.current = {
+      ...geofenceRuntimeRef.current,
+      activeBreaches: nextBreaches,
+    };
+    setActiveDangerBreaches(nextBreaches);
+    persistPendingBreaches(nextBreaches);
   };
 
   const simulateDangerZoneEntry = (zoneId) => {
-    const target = dangerZones.find((z) => z.id === zoneId) || dangerZones[0];
+    const target = dangerZones.find((z) => getZoneId(z) === zoneId) || dangerZones[0];
     if (!target) return;
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const tId = getZoneId(target);
+    const nowMs = Date.now();
+    const timeStr = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    insideDangerZonesRef.current.add(target.id);
-    suppressedDangerZonesRef.current.delete(target.id);
+    const insideZoneIds = new Set(geofenceRuntimeRef.current.insideZoneIds);
+    insideZoneIds.add(tId);
+    const suppressedUntilByZoneId = new Map(geofenceRuntimeRef.current.suppressedUntilByZoneId);
+    suppressedUntilByZoneId.delete(tId);
+    const escalatedZoneIds = new Set(geofenceRuntimeRef.current.escalatedZoneIds);
+    escalatedZoneIds.delete(tId);
+
+    const simulatedBreach = {
+      zone: { ...target, id: tId },
+      zoneId: tId,
+      accountId: getCurrentAccountId(),
+      enteredAt: timeStr,
+      enteredAtMs: nowMs,
+      expiresAtMs: nowMs + DWELL_DURATION_SECONDS * 1000,
+      remainingSeconds: DWELL_DURATION_SECONDS,
+      status: 'warning',
+      isSimulatedTest: true,
+    };
+
+    const nextBreaches = [
+      ...(geofenceRuntimeRef.current.activeBreaches || []).filter((b) => getZoneId(b.zone) !== tId),
+      simulatedBreach,
+    ];
+
+    geofenceRuntimeRef.current = {
+      insideZoneIds,
+      suppressedUntilByZoneId,
+      escalatedZoneIds,
+      activeBreaches: nextBreaches,
+    };
+
+    setActiveDangerBreaches(nextBreaches);
+    persistPendingBreaches(nextBreaches);
 
     const entryLog = {
-      id: 'geo-' + Date.now(),
-      placeId: target.id,
+      id: 'geo-' + nowMs,
+      placeId: tId,
       placeName: target.name,
       category: 'Danger Zone',
       hazardType: target.hazardType || 'Hazard Zone',
       eventType: 'DANGER_ENTRY',
       timestamp: `Today, ${timeStr}`,
+      occurredAt: new Date(nowMs).toISOString(),
       radiusMeters: target.radiusMeters || 300,
-      coords: target.coords,
-      note: `Simulated Entry Trigger: Crossed boundary into hazard zone "${target.name}" (${target.hazardType || 'Hazard'}). 60s countdown initiated.`,
+      coords: target.coords || [target.lat, target.lng],
+      note: `Manual Test Entry Trigger: Crossed boundary into hazard zone "${target.name}" (${target.hazardType || 'Hazard'}). 60s countdown initiated.`,
       isSimulated: true,
     };
     setGeofenceEventLogs((prev) => [entryLog, ...prev]);
 
-    setActiveDangerBreach({
-      zone: target,
-      enteredAt: timeStr,
-      remainingSeconds: 60,
-      status: 'warning',
-    });
-
     addToast(
-      '⚠️ DANGER ZONE DETECTED (SIMULATED)',
-      `Simulated entry into ${target.name}. 60s safety verification running.`,
+      '⚠️ DANGER ZONE DETECTED (TEST TRIGGER)',
+      `Test entry into ${target.name}. 60s safety verification running.`,
       'warning'
     );
   };
 
-  const addDangerZone = (zoneData) => {
+  const addDangerZone = async (zoneData) => {
+    if (isAuthenticated && isBackendConnected) {
+      try {
+        const res = await api.dangerZones.create(zoneData);
+        if (res.dangerZone) {
+          const cloudZ = {
+            ...res.dangerZone,
+            id: res.dangerZone.id || res.dangerZone._id,
+            coords: res.dangerZone.coords || [res.dangerZone.lat, res.dangerZone.lng],
+          };
+          setDangerZones((prev) => [cloudZ, ...prev]);
+          addToast('Saved to Database', `"${cloudZ.name}" added to danger zones.`, 'success');
+          return cloudZ;
+        }
+      } catch (err) {
+        console.error('Failed to create danger zone on backend:', err);
+        addToast('Create Failed', err.message || 'Could not save danger zone on server.', 'error');
+        throw err;
+      }
+    }
+
     const newZone = {
       id: 'dz-' + Date.now(),
       name: zoneData.name.trim(),
@@ -2629,24 +3077,91 @@ export function AppProvider({ children }) {
     return newZone;
   };
 
-  const editDangerZone = (id, updatedData) => {
+  const editDangerZone = async (id, updatedData) => {
+    if (isAuthenticated && isBackendConnected) {
+      try {
+        const res = await api.dangerZones.update(id, updatedData);
+        if (res.dangerZone) {
+          const cloudZ = {
+            ...res.dangerZone,
+            id: res.dangerZone.id || res.dangerZone._id,
+            coords: res.dangerZone.coords || [res.dangerZone.lat, res.dangerZone.lng],
+          };
+          setDangerZones((prev) => prev.map((z) => (getZoneId(z) === id ? cloudZ : z)));
+          addToast('Saved to Database', 'Hazard perimeter updated.', 'success');
+          return cloudZ;
+        }
+      } catch (err) {
+        console.error('Failed to update danger zone on backend:', err);
+        addToast('Update Failed', err.message || 'Could not update danger zone on server.', 'error');
+        throw err;
+      }
+    }
+
     setDangerZones((prev) =>
-      prev.map((z) => (z.id === id ? { ...z, ...updatedData } : z))
+      prev.map((z) => (getZoneId(z) === id ? { ...z, ...updatedData } : z))
     );
     addToast('Danger Zone Updated', 'Hazard perimeter updated.', 'success');
   };
 
-  const removeDangerZone = (id) => {
-    setDangerZones((prev) => prev.filter((z) => z.id !== id));
-    if (activeDangerBreach?.zone.id === id) {
-      setActiveDangerBreach(null);
+  const removeDangerZone = async (id) => {
+    if (isAuthenticated && isBackendConnected) {
+      try {
+        await api.dangerZones.delete(id);
+      } catch (err) {
+        console.error('Failed to delete danger zone on backend:', err);
+        addToast('Delete Failed', err.message || 'Could not delete danger zone on server.', 'error');
+        throw err;
+      }
     }
+
+    setDangerZones((prev) => prev.filter((z) => getZoneId(z) !== id));
+    geofenceRuntimeRef.current.insideZoneIds.delete(id);
+    geofenceRuntimeRef.current.escalatedZoneIds.delete(id);
+    const nextBreaches = (geofenceRuntimeRef.current.activeBreaches || []).filter(
+      (b) => getZoneId(b.zone) !== id
+    );
+    geofenceRuntimeRef.current.activeBreaches = nextBreaches;
+    setActiveDangerBreaches(nextBreaches);
+    persistPendingBreaches(nextBreaches);
     addToast('Danger Zone Removed', 'Hazard zone removed from monitoring.', 'info');
   };
 
-  const toggleDangerZone = (id) => {
+  const toggleDangerZone = async (id) => {
+    const target = dangerZones.find((z) => getZoneId(z) === id);
+    if (!target) return;
+    const nextActive = !target.isActive;
+
+    if (!nextActive) {
+      geofenceRuntimeRef.current.insideZoneIds.delete(id);
+      geofenceRuntimeRef.current.escalatedZoneIds.delete(id);
+      const nextBreaches = (geofenceRuntimeRef.current.activeBreaches || []).filter(
+        (b) => getZoneId(b.zone) !== id
+      );
+      geofenceRuntimeRef.current.activeBreaches = nextBreaches;
+      setActiveDangerBreaches(nextBreaches);
+      persistPendingBreaches(nextBreaches);
+    }
+
+    if (isAuthenticated && isBackendConnected) {
+      try {
+        const res = await api.dangerZones.update(id, { isActive: nextActive });
+        if (res.dangerZone) {
+          const cloudZ = {
+            ...res.dangerZone,
+            id: res.dangerZone.id || res.dangerZone._id,
+            coords: res.dangerZone.coords || [res.dangerZone.lat, res.dangerZone.lng],
+          };
+          setDangerZones((prev) => prev.map((z) => (getZoneId(z) === id ? cloudZ : z)));
+          return;
+        }
+      } catch (err) {
+        console.warn('Backend danger zone toggle failed:', err.message);
+      }
+    }
+
     setDangerZones((prev) =>
-      prev.map((z) => (z.id === id ? { ...z, isActive: !z.isActive } : z))
+      prev.map((z) => (getZoneId(z) === id ? { ...z, isActive: nextActive } : z))
     );
   };
 
@@ -2654,9 +3169,22 @@ export function AppProvider({ children }) {
     setThemeFamily,
     setAppearance,
     toggleTheme,
-    // Danger Zones
+    // Danger Zones & Live GPS
     dangerZones,
     activeDangerBreach,
+    activeDangerBreaches,
+    liveGpsState,
+    trackingResetNonce,
+    lastSafetyEventsSync,
+    refreshGeofenceEvents,
+    // Travel Groups & Real In-App Notifications
+    travelGroups,
+    setTravelGroups,
+    pendingGroupInvites,
+    groupNotifications,
+    fetchGroupInbox,
+    reportLiveGpsUpdate,
+    stopLiveTracking,
     evaluateDangerZones,
     confirmDangerZoneSafe,
     dismissDangerBreach,
@@ -2747,6 +3275,7 @@ export function AppProvider({ children }) {
     addStayToJourney,
     deleteStayFromJourney,
     addPlaceToJourney,
+    addSavedPlaceToTrip,
     togglePlaceVisited,
     deletePlaceFromJourney,
     updateUserSettings,

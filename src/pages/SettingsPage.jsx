@@ -228,23 +228,23 @@ export default function SettingsPage() {
     <div className="space-y-6 max-w-4xl pb-12 text-travel-primary">
       {/* Page Title */}
       <div>
-        <h2 className="text-2xl font-black text-travel-primary tracking-tight flex items-center gap-2.5">
+        <h1 className="text-2xl sm:text-3xl font-bold text-travel-primary tracking-tight flex items-center gap-2.5">
           <Settings className="w-6 h-6 text-travel-accent" />
           Settings & Travel Preferences
-        </h2>
-        <p className="text-xs text-travel-secondary mt-1">
+        </h1>
+        <p className="text-xs sm:text-sm text-travel-secondary mt-1">
           Personalize your appearance, currency, routing preferences, display units, accessibility, and emergency settings.
         </p>
       </div>
 
       {/* Section 0: Edit Profile & Cloud Session */}
-      <div className="bg-travel-card rounded-2xl p-6 border border-travel shadow-sm space-y-6">
+      <div className="bg-travel-card rounded-2xl p-6 border border-travel shadow-travel-card space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-travel pb-4">
           <div>
-            <h3 className="text-base font-bold text-travel-primary flex items-center gap-2">
+            <h2 className="text-base font-bold text-travel-primary flex items-center gap-2">
               <UserIcon className="w-5 h-5 text-travel-accent" />
               Edit Traveler Profile
-            </h3>
+            </h2>
             <p className="text-xs text-travel-secondary mt-0.5">
               Update your personal display name, profile avatar, and default departure hub.
             </p>
@@ -255,7 +255,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={logoutUser}
-                className="px-4 py-2 rounded-xl bg-travel-subtle hover:bg-rose-500/10 text-rose-400 border border-travel text-xs font-semibold transition flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl bg-travel-subtle hover:bg-travel-error-soft text-travel-error border border-travel text-xs font-semibold transition flex items-center gap-1.5"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>
@@ -276,7 +276,7 @@ export default function SettingsPage() {
         {/* Profile Avatar & Details Form */}
         <form onSubmit={handleSaveProfile} className="space-y-5">
           {profileError && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
+            <div className="p-3 rounded-xl bg-travel-error-soft border border-travel text-xs flex items-center gap-2 font-medium">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{profileError}</span>
             </div>
@@ -326,7 +326,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={handleRemoveAvatar}
-                    className="px-3 py-1.5 rounded-xl bg-travel-subtle hover:bg-rose-500/10 text-rose-400 border border-travel text-xs font-semibold transition flex items-center gap-1.5"
+                    className="px-3 py-1.5 rounded-xl bg-travel-subtle hover:bg-travel-error-soft text-travel-error border border-travel text-xs font-semibold transition flex items-center gap-1.5"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Remove</span>
@@ -863,31 +863,38 @@ export default function SettingsPage() {
             </button>
           </div>
 
-          {/* Reset Demo Data */}
-          <div className="bg-travel-subtle p-4 rounded-xl border border-travel flex flex-col justify-between space-y-3">
-            <div>
-              <h4 className="text-xs font-bold text-rose-400">Reset Demo Seed Data</h4>
-              <p className="text-[11px] text-travel-secondary mt-1">
-                Restore initial demonstration trips (Kyoto, Swiss Alps, Amalfi Coast) and clear custom modifications.
-              </p>
+          {/* Reset Demo Data (Demo Mode Only — never overwrite authenticated sessions) */}
+          {!isAuthenticated && (
+            <div className="bg-travel-subtle p-4 rounded-xl border border-travel flex flex-col justify-between space-y-3">
+              <div>
+                <h4 className="text-xs font-bold text-travel-error">Reset Demo Seed Data</h4>
+                <p className="text-[11px] text-travel-secondary mt-1">
+                  Restore initial demonstration trips and clear custom local modifications.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(true)}
+                className="w-full py-2 px-3 rounded-xl bg-travel-error-soft hover:opacity-90 border border-travel font-bold text-xs transition flex items-center justify-center gap-2"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Reset All Demo Data</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setConfirmResetOpen(true)}
-              className="w-full py-2 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold text-xs transition flex items-center justify-center gap-2"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Reset All Demo Data</span>
-            </button>
-          </div>
+          )}
         </div>
       </div>
 
       {/* Confirmation Modal for Demo Data Reset */}
       {confirmResetOpen && (
-        <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-travel-card border border-rose-500/50 rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-elevated">
-            <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
+        <div
+          className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px] overscroll-contain animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reset Demo Records"
+        >
+          <div className="bg-travel-card border border-travel-strong rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-travel-elevated animate-scale-in">
+            <div className="flex items-center gap-2 text-travel-error font-bold text-sm">
               <AlertTriangle className="w-5 h-5" />
               <span>Reset Demo Records?</span>
             </div>

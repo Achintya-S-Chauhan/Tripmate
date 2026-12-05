@@ -9,6 +9,9 @@ import journeyRoutes from './routes/journeyRoutes.js';
 import savedPlaceRoutes from './routes/savedPlaceRoutes.js';
 import trustedContactRoutes from './routes/trustedContactRoutes.js';
 import transportRoutes from './routes/transportRoutes.js';
+import dangerZoneRoutes from './routes/dangerZoneRoutes.js';
+import geofenceEventRoutes from './routes/geofenceEventRoutes.js';
+import groupRoutes from './routes/groupRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 // Load environment variables (relative to server file or current working directory)
@@ -73,6 +76,9 @@ app.use('/api/journeys', journeyRoutes);
 app.use('/api/saved-places', savedPlaceRoutes);
 app.use('/api/trusted-contacts', trustedContactRoutes);
 app.use('/api/transport', transportRoutes);
+app.use('/api/danger-zones', dangerZoneRoutes);
+app.use('/api/geofence-events', geofenceEventRoutes);
+app.use('/api/groups', groupRoutes);
 
 // 404 Handler for undefined routes
 app.use('/api', (req, res) => {

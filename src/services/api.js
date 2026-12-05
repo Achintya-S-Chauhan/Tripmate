@@ -147,7 +147,10 @@ export const api = {
 
   // Saved Places & Safe Zones
   savedPlaces: {
-    getAll: () => request('/saved-places', { method: 'GET' }),
+    getAll: (placeType = '') =>
+      request(placeType ? `/saved-places?placeType=${encodeURIComponent(placeType)}` : '/saved-places', {
+        method: 'GET',
+      }),
 
     create: (placeData) =>
       request('/saved-places', {
@@ -189,6 +192,44 @@ export const api = {
       }),
   },
 
+  // Danger Zones (Account-Isolated Hazard Perimeters)
+  dangerZones: {
+    getAll: () => request('/danger-zones', { method: 'GET' }),
+
+    create: (zoneData) =>
+      request('/danger-zones', {
+        method: 'POST',
+        body: JSON.stringify(zoneData),
+      }),
+
+    update: (id, zoneData) =>
+      request(`/danger-zones/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(zoneData),
+      }),
+
+    delete: (id) =>
+      request(`/danger-zones/${id}`, {
+        method: 'DELETE',
+      }),
+  },
+
+  // Geofence & Safety Event History
+  geofenceEvents: {
+    getAll: () => request('/geofence-events', { method: 'GET' }),
+
+    create: (eventData) =>
+      request('/geofence-events', {
+        method: 'POST',
+        body: JSON.stringify(eventData),
+      }),
+
+    clearAll: () =>
+      request('/geofence-events', {
+        method: 'DELETE',
+      }),
+  },
+
   // Transport Discovery & Real Stays
   transport: {
     discover: (params = {}) => {
@@ -199,6 +240,45 @@ export const api = {
       const query = new URLSearchParams(params).toString();
       return request(`/transport/stays?${query}`, { method: 'GET' });
     },
+    searchPlaces: (params = {}) => {
+      const query = new URLSearchParams(params).toString();
+      return request(`/transport/places?${query}`, { method: 'GET' });
+    },
+  },
+
+  // Travel Groups, Persisted Chat, Privacy-First Location & In-App Safety Alerts
+  groups: {
+    getAll: () => request('/groups', { method: 'GET' }),
+    create: (data) => request('/groups', { method: 'POST', body: JSON.stringify(data) }),
+    getById: (groupId) => request(`/groups/${groupId}`, { method: 'GET' }),
+    update: (groupId, data) => request(`/groups/${groupId}`, { method: 'PUT', body: JSON.stringify(data) }),
+    invite: (groupId, email) =>
+      request(`/groups/${groupId}/invite`, { method: 'POST', body: JSON.stringify({ email }) }),
+    revokeInvite: (groupId, invitationId) =>
+      request(`/groups/${groupId}/invitations/${invitationId}`, { method: 'DELETE' }),
+    respondInvite: ({ groupId, token, action }) =>
+      request('/groups/invitations/respond', {
+        method: 'POST',
+        body: JSON.stringify({ groupId, token, action }),
+      }),
+    removeMemberOrLeave: (groupId, memberId) =>
+      request(`/groups/${groupId}/members/${memberId}`, { method: 'DELETE' }),
+    updatePrivacy: (groupId, privacy) =>
+      request(`/groups/${groupId}/privacy`, { method: 'PUT', body: JSON.stringify(privacy) }),
+    updateLocation: (groupId, coordsPayload) =>
+      request(`/groups/${groupId}/location`, { method: 'PUT', body: JSON.stringify(coordsPayload) }),
+    stopAllLocationSharing: () =>
+      request('/groups/stop-all-location-sharing', { method: 'POST' }),
+    getMessages: (groupId, params = {}) => {
+      const query = new URLSearchParams(params).toString();
+      return request(`/groups/${groupId}/messages${query ? `?${query}` : ''}`, { method: 'GET' });
+    },
+    postMessage: (groupId, data) =>
+      request(`/groups/${groupId}/messages`, { method: 'POST', body: JSON.stringify(data) }),
+    broadcastSafetyEvent: (payload) =>
+      request('/groups/safety-broadcast', { method: 'POST', body: JSON.stringify(payload) }),
+    getNotifications: () => request('/groups/notifications/me', { method: 'GET' }),
+    markNotificationsRead: () => request('/groups/notifications/read', { method: 'PUT' }),
   },
 };
 

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 export default function Modal({
@@ -9,6 +9,10 @@ export default function Modal({
   children,
   maxWidth = 'max-w-lg',
 }) {
+  const titleId = useId();
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
+
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isOpen) onClose();
@@ -17,12 +21,20 @@ export default function Modal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Lock body scroll while modal is active
+  // Lock body scroll and manage focus restoration while modal is active
   useEffect(() => {
     if (isOpen) {
+      previousFocusRef.current = document.activeElement;
       document.body.style.overflow = 'hidden';
+      requestAnimationFrame(() => {
+        dialogRef.current?.focus();
+      });
     } else {
       document.body.style.overflow = '';
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+        previousFocusRef.current.focus();
+        previousFocusRef.current = null;
+      }
     }
     return () => {
       document.body.style.overflow = '';
@@ -33,9 +45,10 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-[2px] overscroll-contain animate-fade-in"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
     >
       <div
         className="fixed inset-0"
@@ -43,19 +56,23 @@ export default function Modal({
         aria-hidden="true"
       />
       <div
-        className={`relative w-full ${maxWidth} bg-travel-card border border-travel rounded-2xl sm:rounded-3xl shadow-elevated overflow-hidden z-10 flex flex-col max-h-[92vh] animate-scale-in text-travel-primary`}
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`relative w-full ${maxWidth} bg-travel-card border border-travel rounded-2xl shadow-travel-elevated overflow-hidden z-10 flex flex-col max-h-[92vh] animate-scale-in text-travel-primary focus:outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-start justify-between px-6 py-4 border-b border-travel bg-travel-subtle shrink-0">
-          <div>
-            <h3 className="text-base sm:text-lg font-bold text-travel-primary tracking-tight">{title}</h3>
-            {subtitle && <p className="text-xs text-travel-secondary mt-0.5">{subtitle}</p>}
+        <div className="flex items-start justify-between gap-3 px-5 sm:px-6 py-4 border-b border-travel bg-travel-subtle shrink-0">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-base sm:text-lg font-bold text-travel-primary tracking-tight">
+              {title}
+            </h2>
+            {subtitle && <p className="text-xs text-travel-secondary mt-0.5 leading-snug">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
             type="button"
-            className="p-1.5 rounded-xl text-travel-secondary hover:text-travel-primary hover:bg-travel-card transition active:scale-95"
+            className="p-1.5 rounded-xl text-travel-secondary hover:text-travel-primary hover:bg-travel-card transition shrink-0"
             aria-label="Close dialog"
           >
             <X className="w-5 h-5" />
@@ -63,7 +80,7 @@ export default function Modal({
         </div>
 
         {/* Modal Content */}
-        <div className="p-6 overflow-y-auto custom-scrollbar flex-1">{children}</div>
+        <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain flex-1">{children}</div>
       </div>
     </div>
   );

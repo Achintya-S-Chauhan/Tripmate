@@ -2,6 +2,7 @@ import express from 'express';
 import {
   discoverTransportOptions,
   searchRealAccommodations,
+  searchRealPlaces,
 } from '../services/transportProvider.js';
 
 const router = express.Router();
@@ -59,6 +60,44 @@ router.get('/stays', async (req, res, next) => {
       success: true,
       count: stays.length,
       stays,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @desc    Discover real places via OpenStreetMap around a city or coordinates
+// @route   GET /api/transport/places
+// @access  Public
+router.get('/places', async (req, res, next) => {
+  try {
+    const { destination, category, lat, lng, limit } = req.query;
+    const coords = lat && lng ? [parseFloat(lat), parseFloat(lng)] : null;
+
+    if (!destination && !coords) {
+      return res.status(400).json({
+        success: false,
+        message: 'Destination name or coordinates are required to discover places.',
+      });
+    }
+
+    const discovery = await searchRealPlaces({
+      destination: destination || '',
+      category: category || 'all',
+      coords,
+      limit: Math.min(30, Math.max(4, parseInt(limit, 10) || 18)),
+    });
+
+    const places = Array.isArray(discovery) ? discovery : discovery.places || [];
+    const anchor = Array.isArray(discovery) ? null : discovery.anchor || null;
+
+    res.status(200).json({
+      success: true,
+      count: places.length,
+      source: 'OpenStreetMap Nominatim',
+      anchor,
+      effectiveCategory: discovery.effectiveCategory || category || 'all',
+      places,
     });
   } catch (error) {
     next(error);

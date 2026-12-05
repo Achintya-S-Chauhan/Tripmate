@@ -697,45 +697,45 @@ export default function TripDetailsPage() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* 1. Trip Header & Action Bar */}
-      <div className="bg-travel-card rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-travel shadow-xl space-y-4">
+      <div className="bg-travel-card rounded-2xl p-5 sm:p-6 border border-travel shadow-travel-card space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <button
                 type="button"
                 onClick={() => setActivePage('journeys')}
-                className="text-xs text-travel-muted hover:text-travel-primary transition flex items-center gap-1 mr-2"
+                className="text-xs text-travel-secondary hover:text-travel-primary transition flex items-center gap-1 mr-2"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>All Trips</span>
               </button>
 
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border border-travel ${
                   activeJourney.status === 'In Progress' || activeJourney.status === 'Active'
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    ? 'bg-travel-success-soft'
                     : activeJourney.status === 'Completed'
-                    ? 'bg-travel-accent-soft text-travel-accent border border-travel'
-                    : 'bg-travel-subtle text-travel-secondary border border-travel'
+                    ? 'bg-travel-accent-soft text-travel-accent'
+                    : 'bg-travel-subtle text-travel-secondary'
                 }`}
               >
                 {activeJourney.status || 'Upcoming'}
               </span>
 
               {activeJourney.startDate ? (
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-travel-subtle text-travel-muted font-mono border border-travel flex items-center gap-1">
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-travel-subtle text-travel-secondary tabular-nums-clean border border-travel flex items-center gap-1">
                   <Calendar className="w-3 h-3 text-travel-muted" />
                   {activeJourney.startDate}
-                  {activeJourney.endDate && activeJourney.endDate !== activeJourney.startDate ? ` ➔ ${activeJourney.endDate}` : ''}
+                  {activeJourney.endDate && activeJourney.endDate !== activeJourney.startDate ? ` → ${activeJourney.endDate}` : ''}
                 </span>
               ) : (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-travel-subtle text-travel-muted font-mono border border-travel">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-travel-subtle text-travel-secondary border border-travel">
                   Undated Trip
                 </span>
               )}
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-black text-travel-primary tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-travel-primary tracking-tight">
               {activeJourney.title}
             </h1>
 
@@ -863,15 +863,15 @@ export default function TripDetailsPage() {
               </p>
             </div>
 
-            <div className="bg-travel-card rounded-2xl p-4 border border-travel shadow-md">
-              <span className="text-[11px] text-travel-muted font-medium flex items-center gap-1.5">
-                <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
+            <div className="bg-travel-card rounded-2xl p-4 border border-travel shadow-travel-card">
+              <span className="text-[11px] text-travel-secondary font-medium flex items-center gap-1.5">
+                <CreditCard className="w-3.5 h-3.5 text-travel-success" />
                 Recorded Expenses
               </span>
-              <div className="text-xl sm:text-2xl font-black text-travel-primary font-mono mt-1">
+              <div className="text-xl sm:text-2xl font-bold text-travel-primary tabular-nums-clean mt-1">
                 {formatCurrency(totalRecordedExpenses, tripCurrency)}
               </div>
-              <p className="text-[10px] text-travel-muted mt-1">
+              <p className="text-[11px] text-travel-muted mt-1 tabular-nums-clean">
                 {activeJourney.budget ? `Budget: ${formatCurrency(activeJourney.budget, tripCurrency)}` : 'No budget set'}
               </p>
             </div>
@@ -879,12 +879,12 @@ export default function TripDetailsPage() {
 
           {/* Conflict Warning if any */}
           {scheduleConflicts.length > 0 && (
-            <div className="bg-amber-950/30 border border-amber-600/40 rounded-2xl p-4 text-xs text-amber-200 space-y-1">
-              <div className="flex items-center gap-2 font-bold text-amber-300">
-                <AlertTriangle className="w-4 h-4 text-amber-400" />
+            <div className="bg-travel-warning-soft/50 border border-travel rounded-2xl p-4 text-xs text-travel-primary space-y-1">
+              <div className="flex items-center gap-2 font-bold text-travel-warning">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>Schedule Conflict Detected</span>
               </div>
-              <p>{scheduleConflicts[0].message}</p>
+              <p className="text-travel-secondary">{scheduleConflicts[0].message}</p>
             </div>
           )}
 
@@ -940,11 +940,11 @@ export default function TripDetailsPage() {
                         </div>
 
                         <div className="text-right shrink-0">
-                          <span className="font-mono text-travel-secondary block">
+                          <span className="tabular-nums-clean text-travel-secondary block">
                             {formatDistance(seg.distanceKm, settings?.distanceUnit)}
                           </span>
                           {seg.price != null && (
-                            <span className="text-[11px] text-emerald-400 font-mono">
+                            <span className="text-[11px] text-travel-success tabular-nums-clean font-medium">
                               {formatCurrency(seg.price, seg.currency || tripCurrency)}
                             </span>
                           )}
@@ -988,20 +988,20 @@ export default function TripDetailsPage() {
                     {stays.slice(0, 3).map((st, idx) => (
                       <div
                         key={st.id || st._id || idx}
-                        className="p-3 rounded-xl bg-travel-subtle/60 border border-travel/80 flex items-center justify-between gap-3 text-xs"
+                        className="p-3 rounded-xl bg-travel-subtle border border-travel flex items-center justify-between gap-3 text-xs"
                       >
                         <div className="min-w-0">
-                          <span className="text-[9px] uppercase font-bold px-1.5 py-0.2 rounded bg-violet-950 text-violet-300 border border-violet-800/60">
+                          <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-travel-accent-soft text-travel-accent border border-travel">
                             {st.propertyType || 'Hotel'}
                           </span>
                           <p className="font-bold text-travel-primary mt-1 truncate">{st.name}</p>
-                          <p className="text-[11px] text-travel-muted truncate">{st.address}</p>
+                          <p className="text-[11px] text-travel-secondary truncate">{st.address}</p>
                         </div>
                         <div className="text-right shrink-0">
-                          <span className="text-emerald-400 font-mono font-bold block">
+                          <span className="text-travel-success tabular-nums-clean font-bold block">
                             {formatCurrency(st.totalPrice, st.currency || tripCurrency)}
                           </span>
-                          <span className="text-[10px] text-travel-muted font-mono">
+                          <span className="text-[10px] text-travel-muted tabular-nums-clean">
                             {st.nights || 1} night{st.nights === 1 ? '' : 's'}
                           </span>
                         </div>
@@ -1066,39 +1066,39 @@ export default function TripDetailsPage() {
               </div>
 
               {/* Budget & Remaining Summary */}
-              <div className="bg-travel-card rounded-2xl p-5 border border-travel shadow-md space-y-3">
+              <div className="bg-travel-card rounded-2xl p-5 border border-travel shadow-travel-card space-y-3">
                 <div className="flex items-center justify-between border-b border-travel pb-2.5">
                   <h3 className="text-sm font-bold text-travel-primary flex items-center gap-2">
-                    <DollarSign className="w-4 h-4 text-emerald-400" />
+                    <DollarSign className="w-4 h-4 text-travel-success" />
                     <span>Budget & Spend</span>
                   </h3>
                   <button
                     type="button"
                     onClick={() => setActiveTab('expenses')}
-                    className="text-xs text-travel-accent hover:underline"
+                    className="text-xs text-travel-accent hover:underline font-semibold"
                   >
                     Manage
                   </button>
                 </div>
                 <div className="space-y-2 text-xs">
-                  <div className="flex justify-between text-travel-muted">
+                  <div className="flex justify-between text-travel-secondary">
                     <span>Trip Budget:</span>
-                    <span className="font-mono text-travel-primary">
+                    <span className="tabular-nums-clean font-medium text-travel-primary">
                       {activeJourney.budget ? formatCurrency(activeJourney.budget, tripCurrency) : 'Not specified'}
                     </span>
                   </div>
-                  <div className="flex justify-between text-travel-muted">
+                  <div className="flex justify-between text-travel-secondary">
                     <span>Total Recorded:</span>
-                    <span className="font-mono text-emerald-400 font-bold">
+                    <span className="tabular-nums-clean text-travel-success font-bold">
                       {formatCurrency(totalRecordedExpenses, tripCurrency)}
                     </span>
                   </div>
                   {activeJourney.budget > 0 && (
-                    <div className="flex justify-between text-travel-muted pt-1 border-t border-travel/80">
+                    <div className="flex justify-between text-travel-secondary pt-1 border-t border-travel">
                       <span>Remaining:</span>
                       <span
-                        className={`font-mono font-bold ${
-                          activeJourney.budget - totalRecordedExpenses < 0 ? 'text-rose-400' : 'text-travel-accent'
+                        className={`tabular-nums-clean font-bold ${
+                          activeJourney.budget - totalRecordedExpenses < 0 ? 'text-travel-error' : 'text-travel-accent'
                         }`}
                       >
                         {formatCurrency(activeJourney.budget - totalRecordedExpenses, tripCurrency)}
@@ -1149,11 +1149,11 @@ export default function TripDetailsPage() {
 
           {/* Schedule Conflict Warning */}
           {scheduleConflicts.map((conf, idx) => (
-            <div key={idx} className="bg-amber-950/40 border border-amber-600/50 rounded-2xl p-4 text-xs text-amber-200 flex items-start gap-3">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div key={idx} className="bg-travel-warning-soft/50 border border-travel rounded-2xl p-4 text-xs text-travel-primary flex items-start gap-3">
+              <AlertTriangle className="w-4 h-4 text-travel-warning shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold text-amber-300">Schedule Conflict Warning</p>
-                <p className="mt-0.5">{conf.message}</p>
+                <p className="font-bold text-travel-warning">Schedule Conflict Warning</p>
+                <p className="mt-0.5 text-travel-secondary">{conf.message}</p>
               </div>
             </div>
           ))}
@@ -1244,12 +1244,12 @@ export default function TripDetailsPage() {
                               {alt.badges?.map((b, bIdx) => (
                                 <span
                                   key={bIdx}
-                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border font-mono ${
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border border-travel ${
                                     b.type === 'match'
-                                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                      ? 'bg-travel-success-soft'
                                       : b.type === 'relaxed'
-                                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-                                      : 'bg-sky-500/10 text-sky-400 border-sky-500/30'
+                                      ? 'bg-travel-warning-soft'
+                                      : 'bg-travel-info-soft'
                                   }`}
                                 >
                                   {b.text}
@@ -1261,13 +1261,13 @@ export default function TripDetailsPage() {
                               {alt.title}
                             </h5>
 
-                            <div className="flex items-center gap-3 text-[11px] text-travel-secondary flex-wrap font-mono">
+                            <div className="flex items-center gap-3 text-[11px] text-travel-secondary flex-wrap tabular-nums-clean">
                               <span>{formatDistance(alt.distanceKm, settings?.distanceUnit)}</span>
                               <span>• {alt.durationFormatted}</span>
                               <span>• {alt.transfers} transfer{alt.transfers === 1 ? '' : 's'}</span>
                               <span>• Walk: {alt.walkingMinutes} min</span>
                               {alt.estimatedFare && (
-                                <span className="font-bold text-emerald-400">• Fare: {alt.estimatedFare}</span>
+                                <span className="font-bold text-travel-success">• Fare: {alt.estimatedFare}</span>
                               )}
                               <span className="text-travel-muted">({alt.operator})</span>
                             </div>
@@ -1284,8 +1284,8 @@ export default function TripDetailsPage() {
                                 onClick={() => handleAddDiscoveredAlternative(alt)}
                                 className={`px-4 py-2 rounded-xl text-xs font-bold transition shrink-0 self-start sm:self-center ${
                                   alreadyAdded
-                                    ? 'bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 cursor-default'
-                                    : 'btn-travel-primary active:scale-95'
+                                    ? 'bg-travel-success-soft border border-travel cursor-default'
+                                    : 'btn-travel-primary'
                                 }`}
                               >
                                 {alreadyAdded ? 'Added ✓' : isAdding ? 'Adding...' : 'Add to Itinerary'}
@@ -1326,8 +1326,8 @@ export default function TripDetailsPage() {
                             onClick={() => handleAddDiscoveredRoute(discoveryResults.driving)}
                             className={`px-4 py-2 rounded-xl text-xs font-bold transition shrink-0 ${
                               roadAlreadyAdded
-                                ? 'bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 cursor-default'
-                                : 'btn-travel-primary active:scale-95'
+                                ? 'bg-travel-success-soft border border-travel cursor-default'
+                                : 'btn-travel-primary'
                             }`}
                           >
                             {roadAlreadyAdded ? 'Added ✓' : isAddingRoad ? 'Adding...' : 'Add to Itinerary'}
@@ -1347,13 +1347,13 @@ export default function TripDetailsPage() {
                   {discoveryResults.walking ? (
                     <div className="p-4 rounded-xl bg-travel-subtle border border-travel flex items-center justify-between gap-4">
                       <div>
-                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-travel-success-soft border border-travel">
                           {discoveryResults.walking.source}
                         </span>
                         <h5 className="text-sm font-bold text-travel-primary mt-1.5">
-                          Pedestrian Connection: {discoveryResults.walking.from} ➔ {discoveryResults.walking.to}
+                          Pedestrian Connection: {discoveryResults.walking.from} → {discoveryResults.walking.to}
                         </h5>
-                        <p className="text-xs text-travel-muted mt-0.5 font-mono">
+                        <p className="text-xs text-travel-secondary mt-0.5 tabular-nums-clean">
                           {formatDistance(discoveryResults.walking.distanceKm, settings?.distanceUnit)} • {discoveryResults.walking.durationFormatted}
                         </p>
                       </div>
@@ -1368,8 +1368,8 @@ export default function TripDetailsPage() {
                             onClick={() => handleAddDiscoveredRoute(discoveryResults.walking)}
                             className={`px-4 py-2 rounded-xl text-xs font-bold transition shrink-0 ${
                               walkAlreadyAdded
-                                ? 'bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 cursor-default'
-                                : 'btn-travel-primary active:scale-95'
+                                ? 'bg-travel-success-soft border border-travel cursor-default'
+                                : 'btn-travel-primary'
                             }`}
                           >
                             {walkAlreadyAdded ? 'Added ✓' : isAddingWalk ? 'Adding...' : 'Add to Itinerary'}
@@ -1387,16 +1387,16 @@ export default function TripDetailsPage() {
               {discoveryTab === 'train' && (
                 <div className="text-xs p-4 rounded-xl bg-travel-subtle border border-travel space-y-3">
                   <div className="flex items-start gap-2.5">
-                    <Info className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                    <Info className="w-4 h-4 text-travel-info shrink-0 mt-0.5" />
                     <div>
                       <p className="font-bold text-travel-primary">Live Train Schedules Status</p>
-                      <p className="text-travel-muted mt-1">{discoveryResults.train?.message}</p>
+                      <p className="text-travel-secondary mt-1">{discoveryResults.train?.message}</p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => openCustomLegModal('train')}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-travel-primary font-bold text-xs transition"
+                    className="px-4 py-2 rounded-xl btn-travel-primary font-bold text-xs transition"
                   >
                     + Add Custom / Booked Train Leg
                   </button>
@@ -1407,16 +1407,16 @@ export default function TripDetailsPage() {
               {discoveryTab === 'bus' && (
                 <div className="text-xs p-4 rounded-xl bg-travel-subtle border border-travel space-y-3">
                   <div className="flex items-start gap-2.5">
-                    <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                    <Info className="w-4 h-4 text-travel-info shrink-0 mt-0.5" />
                     <div>
                       <p className="font-bold text-travel-primary">Live Bus Schedules Status</p>
-                      <p className="text-travel-muted mt-1">{discoveryResults.bus?.message}</p>
+                      <p className="text-travel-secondary mt-1">{discoveryResults.bus?.message}</p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => openCustomLegModal('bus')}
-                    className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-travel-primary font-bold text-xs transition"
+                    className="px-4 py-2 rounded-xl btn-travel-primary font-bold text-xs transition"
                   >
                     + Add Custom / Booked Bus Leg
                   </button>
@@ -1558,7 +1558,8 @@ export default function TripDetailsPage() {
                         <button
                           type="button"
                           onClick={() => deleteSegmentFromJourney(activeJourney.id || activeJourney._id, seg.id || seg._id)}
-                          className="p-1.5 rounded-lg text-travel-muted hover:text-rose-400 transition"
+                          aria-label="Remove leg"
+                          className="p-1.5 rounded-lg text-travel-muted hover:text-travel-error transition"
                           title="Remove leg"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1607,7 +1608,7 @@ export default function TripDetailsPage() {
 
                       <div className="flex items-center gap-3">
                         {seg.price != null && (
-                          <span className="text-sm font-bold text-emerald-400">
+                          <span className="text-sm font-bold text-travel-success tabular-nums-clean">
                             {formatCurrency(seg.price, seg.currency || tripCurrency)}
                           </span>
                         )}
@@ -1788,7 +1789,8 @@ export default function TripDetailsPage() {
                     <button
                       type="button"
                       onClick={() => deleteStayFromJourney(activeJourney.id || activeJourney._id, st.id || st._id)}
-                      className="p-1.5 rounded-lg text-travel-muted hover:text-rose-400 transition"
+                      aria-label="Remove stay"
+                      className="p-1.5 rounded-lg text-travel-muted hover:text-travel-error transition"
                       title="Remove stay"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1811,12 +1813,12 @@ export default function TripDetailsPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-travel/80 text-xs">
-                    <span className="text-emerald-400 font-mono font-bold text-sm">
+                  <div className="flex items-center justify-between pt-2 border-t border-travel text-xs">
+                    <span className="text-travel-success tabular-nums-clean font-bold text-sm">
                       {st.totalPrice ? formatCurrency(st.totalPrice, st.currency || tripCurrency) : 'Price not recorded'}
                     </span>
                     {st.confirmationNumber && (
-                      <span className="text-travel-muted font-mono text-[11px]">
+                      <span className="text-travel-secondary tabular-nums-clean text-[11px]">
                         Ref: {st.confirmationNumber}
                       </span>
                     )}
@@ -1831,22 +1833,22 @@ export default function TripDetailsPage() {
       {/* TAB 4: PLACES & ACTIVITIES */}
       {activeTab === 'places' && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-travel-card p-4 rounded-2xl border border-travel">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-travel-card p-4 rounded-2xl border border-travel shadow-travel-card">
             <div>
               <h3 className="text-base font-bold text-travel-primary flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-amber-400" />
+                <MapPin className="w-5 h-5 text-travel-terracotta" />
                 <span>Places, Attractions & Activities</span>
               </h3>
-              <p className="text-xs text-travel-muted mt-0.5">
+              <p className="text-xs text-travel-secondary mt-0.5">
                 Save monuments, museums, dining spots, and must-visit landmarks.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleSearchPlaces}
-                className="px-4 py-2 rounded-xl bg-travel-subtle hover:bg-travel-subtle text-amber-300 border border-travel text-xs font-bold transition flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl bg-travel-subtle hover:bg-travel-card-hover text-travel-accent border border-travel text-xs font-bold transition flex items-center gap-1.5"
               >
                 <Search className="w-3.5 h-3.5" />
                 <span>Search Attractions Nearby</span>
@@ -1864,7 +1866,7 @@ export default function TripDetailsPage() {
                   });
                   setIsAddPlaceOpen(true);
                 }}
-                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs transition flex items-center gap-1.5 shadow-md active:scale-95"
+                className="px-4 py-2 rounded-xl btn-travel-terracotta font-bold text-xs transition flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[3]" />
                 <span>Add Place</span>
@@ -1874,14 +1876,15 @@ export default function TripDetailsPage() {
 
           {/* Place Search Results */}
           {placesSearchResults.length > 0 && (
-            <div className="bg-travel-subtle rounded-2xl p-5 border border-amber-500/30 space-y-4">
+            <div className="bg-travel-subtle rounded-2xl p-5 border border-travel-strong space-y-4">
               <div className="flex items-center justify-between border-b border-travel pb-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-travel-terracotta">
                   Real Landmarks Found via OpenStreetMap Nominatim
                 </h4>
                 <button
                   type="button"
                   onClick={() => setPlacesSearchResults([])}
+                  aria-label="Close landmark search results"
                   className="text-travel-muted hover:text-travel-primary p-1"
                 >
                   <X className="w-4 h-4" />
@@ -1945,19 +1948,20 @@ export default function TripDetailsPage() {
                 <div
                   key={pl.id || pl._id || idx}
                   className={`bg-travel-card rounded-2xl border p-4 transition space-y-3 flex flex-col justify-between ${
-                    pl.visited ? 'border-emerald-600/40 bg-emerald-950/10' : 'border-travel hover:border-travel'
+                    pl.visited ? 'border-[var(--color-success)]/40 bg-travel-success-soft/20' : 'border-travel'
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-travel-subtle text-amber-300 border border-travel">
+                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-travel-terracotta-soft text-travel-terracotta border border-travel">
                         {pl.category || 'Attraction'}
                       </span>
 
                       <button
                         type="button"
                         onClick={() => deletePlaceFromJourney(activeJourney.id || activeJourney._id, pl.id || pl._id)}
-                        className="p-1 rounded-md text-travel-muted hover:text-rose-400 transition"
+                        aria-label="Remove place"
+                        className="p-1 rounded-md text-travel-muted hover:text-travel-error transition"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1966,22 +1970,22 @@ export default function TripDetailsPage() {
                     <h4 className={`text-sm font-bold text-travel-primary ${pl.visited ? 'line-through text-travel-muted' : ''}`}>
                       {pl.title}
                     </h4>
-                    {pl.address && <p className="text-xs text-travel-muted mt-0.5 line-clamp-2">{pl.address}</p>}
+                    {pl.address && <p className="text-xs text-travel-secondary mt-0.5 line-clamp-2">{pl.address}</p>}
                     {pl.notes && <p className="text-xs text-travel-muted mt-1 italic">{pl.notes}</p>}
                   </div>
 
-                  <div className="pt-2 border-t border-travel/80 flex items-center justify-between text-xs">
-                    <span className="text-travel-muted font-mono text-[11px]">
-                      {pl.visitTime ? `🕒 ${pl.visitTime}` : `Day ${pl.day || 1}`}
+                  <div className="pt-2 border-t border-travel flex items-center justify-between text-xs">
+                    <span className="text-travel-secondary tabular-nums-clean text-[11px]">
+                      {pl.visitTime ? `Time: ${pl.visitTime}` : `Day ${pl.day || 1}`}
                     </span>
 
                     <button
                       type="button"
                       onClick={() => togglePlaceVisited(activeJourney.id || activeJourney._id, pl.id || pl._id)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1 ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1 border ${
                         pl.visited
-                          ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40'
-                          : 'bg-travel-subtle text-travel-muted hover:text-travel-primary'
+                          ? 'bg-travel-success-soft border-travel'
+                          : 'bg-travel-subtle text-travel-secondary hover:text-travel-primary border-travel'
                       }`}
                     >
                       <Check className="w-3 h-3" />
@@ -1998,10 +2002,10 @@ export default function TripDetailsPage() {
       {/* TAB 5: EXPENSES & BUDGET */}
       {activeTab === 'expenses' && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-travel-card p-4 rounded-2xl border border-travel">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-travel-card p-4 rounded-2xl border border-travel shadow-travel-card">
             <div>
               <h3 className="text-base font-bold text-travel-primary flex items-center gap-2">
-                <CreditCard className="w-5 h-5 text-emerald-400" />
+                <CreditCard className="w-5 h-5 text-travel-success" />
                 <span>Expenses & Budget Tracking</span>
               </h3>
               <p className="text-xs text-travel-muted mt-0.5">
@@ -2102,13 +2106,14 @@ export default function TripDetailsPage() {
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <span className="text-sm font-bold text-travel-primary font-mono">
+                      <span className="text-sm font-bold text-travel-primary tabular-nums-clean">
                         {formatCurrency(exp.amount, exp.currency || tripCurrency)}
                       </span>
                       <button
                         type="button"
                         onClick={() => deleteExpenseFromJourney(activeJourney.id || activeJourney._id, exp.id || exp._id)}
-                        className="p-1.5 rounded-lg text-travel-muted hover:text-rose-400 transition"
+                        aria-label="Remove expense"
+                        className="p-1.5 rounded-lg text-travel-muted hover:text-travel-error transition"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

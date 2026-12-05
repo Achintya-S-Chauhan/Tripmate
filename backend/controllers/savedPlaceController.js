@@ -5,7 +5,12 @@ import SavedPlace from '../models/SavedPlace.js';
 // @access  Private
 export const getSavedPlaces = async (req, res, next) => {
   try {
-    const places = await SavedPlace.find({ user: req.user._id }).sort({
+    const filter = { user: req.user._id };
+    if (req.query.placeType === 'saved_place' || req.query.placeType === 'safe_zone') {
+      filter.placeType = req.query.placeType;
+    }
+
+    const places = await SavedPlace.find(filter).sort({
       createdAt: -1,
     });
 
@@ -19,7 +24,7 @@ export const getSavedPlaces = async (req, res, next) => {
   }
 };
 
-// @desc    Create new saved place / safe zone
+// @desc    Create new saved place / safe zone (with duplicate guard)
 // @route   POST /api/saved-places
 // @access  Private
 export const createSavedPlace = async (req, res, next) => {
@@ -27,6 +32,12 @@ export const createSavedPlace = async (req, res, next) => {
     let {
       name,
       category,
+      placeType,
+      source,
+      externalId,
+      tripId,
+      tripTitle,
+      isSafeZone,
       city,
       country,
       address,
@@ -47,22 +58,57 @@ export const createSavedPlace = async (req, res, next) => {
       lng = coords[1];
     }
 
-    if (!name || lat === undefined || lng === undefined) {
+    const parsedLat = parseFloat(lat);
+    const parsedLng = parseFloat(lng);
+
+    if (!name || isNaN(parsedLat) || isNaN(parsedLng)) {
       return res.status(400).json({
         success: false,
         message: 'Please provide place name, latitude, and longitude.',
       });
     }
 
+    const resolvedPlaceType =
+      placeType === 'safe_zone' || isSafeZone === true ? 'safe_zone' : 'saved_place';
+    const cleanName = String(name).trim();
+
+    // Prevent duplicate bookmarks for the same user & place within same collection type
+    const existingPlaces = await SavedPlace.find({
+      user: req.user._id,
+      placeType: resolvedPlaceType,
+    });
+
+    const isDup = existingPlaces.some((p) => {
+      if (externalId && p.externalId && p.externalId === String(externalId)) return true;
+      const sameName = p.name.trim().toLowerCase() === cleanName.toLowerCase();
+      const closeCoords =
+        Math.abs((p.lat || 0) - parsedLat) < 0.001 &&
+        Math.abs((p.lng || 0) - parsedLng) < 0.001;
+      return sameName && closeCoords;
+    });
+
+    if (isDup) {
+      return res.status(409).json({
+        success: false,
+        message: `"${cleanName}" is already saved in your collection.`,
+      });
+    }
+
     const place = await SavedPlace.create({
       user: req.user._id,
-      name: name.trim(),
-      category: category || 'Hotel',
+      name: cleanName,
+      category: category || (resolvedPlaceType === 'safe_zone' ? 'Checkpoint' : 'Tourist Attraction'),
+      placeType: resolvedPlaceType,
+      source: source || 'manual',
+      externalId: externalId ? String(externalId) : '',
+      tripId: tripId ? String(tripId) : '',
+      tripTitle: tripTitle ? String(tripTitle) : '',
+      isSafeZone: resolvedPlaceType === 'safe_zone',
       city: city || '',
-      country: country || '',
+      country: country || 'India',
       address: address || '',
       rating: parseFloat(rating) || 4.5,
-      hours: hours || '24/7 Access',
+      hours: hours || 'Standard Hours',
       tags: Array.isArray(tags)
         ? tags
         : typeof tags === 'string'
@@ -70,8 +116,8 @@ export const createSavedPlace = async (req, res, next) => {
         : [],
       notes: notes || '',
       radiusMeters: parseInt(radiusMeters, 10) || 250,
-      lat: parseFloat(lat),
-      lng: parseFloat(lng),
+      lat: parsedLat,
+      lng: parsedLng,
       imageUrl:
         imageUrl ||
         'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=600&q=80',
@@ -108,6 +154,11 @@ export const updateSavedPlace = async (req, res, next) => {
     const {
       name,
       category,
+      placeType,
+      source,
+      tripId,
+      tripTitle,
+      isSafeZone,
       city,
       country,
       address,
@@ -125,6 +176,11 @@ export const updateSavedPlace = async (req, res, next) => {
 
     if (name) place.name = name.trim();
     if (category) place.category = category;
+    if (placeType === 'saved_place' || placeType === 'safe_zone') place.placeType = placeType;
+    if (source !== undefined) place.source = source;
+    if (tripId !== undefined) place.tripId = String(tripId);
+    if (tripTitle !== undefined) place.tripTitle = String(tripTitle);
+    if (isSafeZone !== undefined) place.isSafeZone = Boolean(isSafeZone);
     if (city !== undefined) place.city = city;
     if (country !== undefined) place.country = country;
     if (address !== undefined) place.address = address;

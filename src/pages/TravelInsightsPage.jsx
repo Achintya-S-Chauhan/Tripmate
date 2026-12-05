@@ -183,7 +183,6 @@ export default function TravelInsightsPage() {
   const [dateRangePreset, setDateRangePreset] = useState('all'); // 'all' | '7d' | '30d' | '90d' | 'oct2026' | 'custom'
   const [customStartDate, setCustomStartDate] = useState('2026-10-01');
   const [customEndDate, setCustomEndDate] = useState('2026-10-31');
-  const [customDateError, setCustomDateError] = useState('');
 
   // 2. Configurable Emission Factors State
   const [emissionFactors, setEmissionFactors] = useState(() => {
@@ -225,10 +224,9 @@ export default function TravelInsightsPage() {
   };
 
   // 3. Date Filtering Engine
-  const { filteredJourneys, dateRangeDescription } = useMemo(() => {
-    setCustomDateError('');
+  const { filteredJourneys, dateRangeDescription, customDateError } = useMemo(() => {
     if (!journeys || journeys.length === 0) {
-      return { filteredJourneys: [], dateRangeDescription: 'No journeys available' };
+      return { filteredJourneys: [], dateRangeDescription: 'No journeys available', customDateError: '' };
     }
 
     // Benchmark base date for simulated timeline: 2026-10-28
@@ -256,20 +254,26 @@ export default function TravelInsightsPage() {
       desc = 'Current Month (October 2026)';
     } else if (dateRangePreset === 'custom') {
       if (!customStartDate || !customEndDate) {
-        setCustomDateError('Please choose both start and end dates.');
-        return { filteredJourneys: journeys, dateRangeDescription: 'Custom Range (All)' };
+        return {
+          filteredJourneys: journeys,
+          dateRangeDescription: 'Custom Range (All)',
+          customDateError: 'Please choose both start and end dates.',
+        };
       }
       start = new Date(`${customStartDate}T00:00:00`);
       end = new Date(`${customEndDate}T23:59:59`);
       if (start > end) {
-        setCustomDateError('Start date must be before or equal to end date.');
-        return { filteredJourneys: [], dateRangeDescription: 'Invalid Date Range' };
+        return {
+          filteredJourneys: [],
+          dateRangeDescription: 'Invalid Date Range',
+          customDateError: 'Start date must be before or equal to end date.',
+        };
       }
       desc = `Custom Range (${customStartDate} to ${customEndDate})`;
     }
 
     if (!start || !end) {
-      return { filteredJourneys: journeys, dateRangeDescription: 'All Time Travel Records' };
+      return { filteredJourneys: journeys, dateRangeDescription: 'All Time Travel Records', customDateError: '' };
     }
 
     const matched = journeys.filter((j) => {
@@ -278,7 +282,7 @@ export default function TravelInsightsPage() {
       return jDate >= start && jDate <= end;
     });
 
-    return { filteredJourneys: matched, dateRangeDescription: desc };
+    return { filteredJourneys: matched, dateRangeDescription: desc, customDateError: '' };
   }, [journeys, dateRangePreset, customStartDate, customEndDate]);
 
   // 4. Dynamic Aggregations & Calculations Engine
@@ -672,11 +676,11 @@ export default function TravelInsightsPage() {
       {/* 1. Header & Selectable Date Range Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-travel-primary tracking-tight flex items-center gap-2.5">
+          <h1 className="text-2xl sm:text-3xl font-bold text-travel-primary tracking-tight flex items-center gap-2.5">
             <BarChart3 className="w-6 h-6 text-travel-accent" />
             Travel & Mobility Insights
-          </h2>
-          <p className="text-xs text-travel-muted mt-1">
+          </h1>
+          <p className="text-xs sm:text-sm text-travel-secondary mt-1">
             Multimodal transit telemetry, daily activity timeline, and verified example emission modeling.
           </p>
         </div>
@@ -689,7 +693,7 @@ export default function TravelInsightsPage() {
               setFactorFormState(emissionFactors);
               setIsFactorModalOpen(true);
             }}
-            className="px-3 py-2 rounded-xl bg-travel-subtle hover:bg-travel-subtle text-travel-accent text-xs font-semibold border border-travel/80 transition flex items-center gap-1.5 shadow-sm active:scale-95"
+            className="px-3 py-2 rounded-xl bg-travel-subtle hover:bg-travel-card-hover text-travel-accent text-xs font-semibold border border-travel transition flex items-center gap-1.5 shadow-travel-card"
             title="Configure documented emission factors"
           >
             <Sliders className="w-3.5 h-3.5 text-travel-accent" />
@@ -699,7 +703,7 @@ export default function TravelInsightsPage() {
           <button
             type="button"
             onClick={handleDownloadCsv}
-            className="px-3.5 py-2 rounded-xl btn-travel-primary text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-sm active:scale-95"
+            className="px-3.5 py-2 rounded-xl btn-travel-primary text-xs font-bold transition flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5 stroke-[2.5]" />
             Download CSV Report
@@ -708,7 +712,7 @@ export default function TravelInsightsPage() {
       </div>
 
       {/* Date Range Preset Selector */}
-      <div className="bg-travel-card p-3.5 rounded-2xl border border-travel shadow-md space-y-3">
+      <div className="bg-travel-card p-3.5 sm:p-4 rounded-2xl border border-travel shadow-travel-card space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 text-travel-secondary font-semibold">
             <Calendar className="w-4 h-4 text-travel-accent" />
@@ -768,7 +772,7 @@ export default function TravelInsightsPage() {
             </div>
 
             {customDateError && (
-              <span className="text-rose-400 text-xs font-semibold flex items-center gap-1">
+              <span className="text-travel-error text-xs font-semibold flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5" />
                 {customDateError}
               </span>
@@ -780,68 +784,68 @@ export default function TravelInsightsPage() {
       {/* 2. Top Aggregate Metric Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Distance Card */}
-        <div className="bg-travel-card p-4 sm:p-5 rounded-2xl border border-travel shadow-md flex flex-col justify-between space-y-2">
-          <div className="flex items-center justify-between text-xs text-travel-muted">
+        <div className="bg-travel-card p-4 sm:p-5 rounded-2xl border border-travel shadow-travel-card flex flex-col justify-between space-y-2">
+          <div className="flex items-center justify-between text-xs text-travel-secondary">
             <span className="uppercase tracking-wider font-bold text-[10px]">Total Distance</span>
             <Compass className="w-4 h-4 text-travel-accent" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-black text-travel-primary font-mono tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold text-travel-primary tabular-nums-clean tracking-tight">
               {metrics.totalDistanceDisplay.toLocaleString()}{' '}
-              <span className="text-sm font-normal text-travel-muted">{distUnit}</span>
+              <span className="text-sm font-normal text-travel-secondary">{distUnit}</span>
             </div>
-            <div className="text-[11px] text-travel-accent/90 mt-1 font-medium">
+            <div className="text-[11px] text-travel-accent mt-1 font-medium">
               Across {metrics.totalJourneys} active trip chains
             </div>
           </div>
         </div>
 
         {/* Total Travel Time Card */}
-        <div className="bg-travel-card p-4 sm:p-5 rounded-2xl border border-travel shadow-md flex flex-col justify-between space-y-2">
-          <div className="flex items-center justify-between text-xs text-travel-muted">
+        <div className="bg-travel-card p-4 sm:p-5 rounded-2xl border border-travel shadow-travel-card flex flex-col justify-between space-y-2">
+          <div className="flex items-center justify-between text-xs text-travel-secondary">
             <span className="uppercase tracking-wider font-bold text-[10px]">Total Travel Time</span>
             <Clock className="w-4 h-4 text-travel-accent" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-black text-travel-primary font-mono tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold text-travel-primary tabular-nums-clean tracking-tight">
               {metrics.totalDurationFormatted}
             </div>
-            <div className="text-[11px] text-travel-muted mt-1 font-mono">
+            <div className="text-[11px] text-travel-secondary mt-1 tabular-nums-clean">
               {metrics.totalDurationMinutes.toLocaleString()} minutes transit time
             </div>
           </div>
         </div>
 
         {/* Journey Count & Average Duration Card */}
-        <div className="bg-travel-card p-4 sm:p-5 rounded-2xl border border-travel shadow-md flex flex-col justify-between space-y-2">
-          <div className="flex items-center justify-between text-xs text-travel-muted">
+        <div className="bg-travel-card p-4 sm:p-5 rounded-2xl border border-travel shadow-travel-card flex flex-col justify-between space-y-2">
+          <div className="flex items-center justify-between text-xs text-travel-secondary">
             <span className="uppercase tracking-wider font-bold text-[10px]">Journeys Logged</span>
-            <TrendingUp className="w-4 h-4 text-emerald-400" />
+            <TrendingUp className="w-4 h-4 text-travel-success" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-black text-travel-primary font-mono tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold text-travel-primary tabular-nums-clean tracking-tight">
               {metrics.totalJourneys}{' '}
-              <span className="text-sm font-normal text-travel-muted">Journeys</span>
+              <span className="text-sm font-normal text-travel-secondary">Journeys</span>
             </div>
-            <div className="text-[11px] text-emerald-400 mt-1 font-medium">
+            <div className="text-[11px] text-travel-success mt-1 font-medium">
               Avg duration: {metrics.avgDurationMins}m per trip
             </div>
           </div>
         </div>
 
         {/* Net Estimated CO2 Emissions Card */}
-        <div className="bg-travel-card p-4 sm:p-5 rounded-2xl border border-travel shadow-md flex flex-col justify-between space-y-2">
-          <div className="flex items-center justify-between text-xs text-travel-muted">
+        <div className="bg-travel-card p-4 sm:p-5 rounded-2xl border border-travel shadow-travel-card flex flex-col justify-between space-y-2">
+          <div className="flex items-center justify-between text-xs text-travel-secondary">
             <span className="uppercase tracking-wider font-bold text-[10px]">Estimated Emissions</span>
-            <Leaf className="w-4 h-4 text-emerald-400" />
+            <Leaf className="w-4 h-4 text-travel-success" />
           </div>
           <div>
-            <div className="text-2xl sm:text-3xl font-black text-travel-primary font-mono tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold text-travel-primary tabular-nums-clean tracking-tight">
               {metrics.totalEstimatedCo2Kg}{' '}
-              <span className="text-sm font-normal text-travel-muted">kg CO₂</span>
+              <span className="text-sm font-normal text-travel-secondary">kg CO₂</span>
             </div>
-            <div className="text-[11px] text-emerald-300 mt-1 font-semibold flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-emerald-400" />
+            <div className="text-[11px] text-travel-success mt-1 font-semibold flex items-center gap-1">
+              <Sparkles className="w-3 h-3 shrink-0" />
               ~{metrics.netSavingsVsCar} kg avoided vs private car
             </div>
           </div>
@@ -1086,14 +1090,14 @@ export default function TravelInsightsPage() {
           {/* 4. Row 2: Mode Comparison Over Equivalent Distance & Emission Factors Documentation */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Mode Comparison Over Equivalent Distances (2 cols) */}
-            <div className="lg:col-span-2 bg-travel-card p-5 rounded-2xl border border-travel shadow-xl space-y-4">
+            <div className="lg:col-span-2 bg-travel-card p-5 rounded-2xl border border-travel shadow-travel-card space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-travel pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-travel-primary flex items-center gap-2">
-                    <Leaf className="w-4 h-4 text-emerald-400" />
+                  <h2 className="text-sm font-bold text-travel-primary flex items-center gap-2">
+                    <Leaf className="w-4 h-4 text-travel-success" />
                     Emissions Comparison Over Equivalent Distances
-                  </h3>
-                  <p className="text-xs text-travel-muted mt-0.5">
+                  </h2>
+                  <p className="text-xs text-travel-secondary mt-0.5">
                     Estimated carbon impact if the exact same distance was traversed entirely by each modality.
                   </p>
                 </div>
@@ -1144,22 +1148,22 @@ export default function TravelInsightsPage() {
               </div>
 
               {/* Callout Summary */}
-              <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-xl p-3.5 text-xs text-travel-secondary flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="bg-travel-accent-soft/50 border border-travel rounded-xl p-3.5 text-xs text-travel-secondary flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-2.5">
-                  <Sparkles className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <Sparkles className="w-4 h-4 text-travel-success shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-travel-primary block">Net Low-Carbon Transit Advantage</span>
                     <span className="text-travel-secondary text-[11px] leading-relaxed">
                       Traveling via electric rail and active walking over this distance generated{' '}
-                      <strong className="text-emerald-400 font-mono">{metrics.totalEstimatedCo2Kg} kg CO₂</strong>, avoiding approximately{' '}
-                      <strong className="text-travel-primary font-mono">{metrics.netSavingsVsCar} kg CO₂</strong> compared to single-occupant private combustion cars.
+                      <strong className="text-travel-success tabular-nums-clean">{metrics.totalEstimatedCo2Kg} kg CO₂</strong>, avoiding approximately{' '}
+                      <strong className="text-travel-primary tabular-nums-clean">{metrics.netSavingsVsCar} kg CO₂</strong> compared to single-occupant private combustion cars.
                     </span>
                   </div>
                 </div>
 
-                <div className="text-right shrink-0">
-                  <span className="text-[10px] text-travel-muted block uppercase font-mono">Reduction vs Car</span>
-                  <span className="text-base font-black text-emerald-400 font-mono">
+                <div className="sm:text-right shrink-0">
+                  <span className="text-[10px] text-travel-secondary block uppercase font-semibold">Reduction vs Car</span>
+                  <span className="text-base font-bold text-travel-success tabular-nums-clean">
                     {metrics.totalDistanceKm > 0
                       ? `~${Math.min(95, Math.round((metrics.netSavingsVsCar / Math.max(1, (metrics.totalDistanceKm * 0.17))) * 100))}%`
                       : '84%'}
@@ -1169,7 +1173,7 @@ export default function TravelInsightsPage() {
             </div>
 
             {/* Documented Configurable Emission Factors (1 col) */}
-            <div className="bg-travel-card p-5 rounded-2xl border border-travel shadow-xl space-y-4 flex flex-col justify-between">
+            <div className="bg-travel-card p-5 rounded-2xl border border-travel shadow-travel-card space-y-4 flex flex-col justify-between">
               <div className="space-y-1 border-b border-travel pb-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-travel-primary flex items-center gap-2">
@@ -1335,15 +1339,15 @@ export default function TravelInsightsPage() {
                             </span>
                           </td>
 
-                          <td className="py-3 text-right font-mono font-bold text-travel-primary whitespace-nowrap">
+                          <td className="py-3 text-right tabular-nums-clean font-bold text-travel-primary whitespace-nowrap">
                             {dVal} {distUnit}
                           </td>
 
-                          <td className="py-3 text-right font-mono text-travel-secondary whitespace-nowrap">
+                          <td className="py-3 text-right tabular-nums-clean text-travel-secondary whitespace-nowrap">
                             {durFormatted}
                           </td>
 
-                          <td className="py-3 text-right font-mono text-emerald-400 font-semibold whitespace-nowrap">
+                          <td className="py-3 text-right tabular-nums-clean text-travel-success font-semibold whitespace-nowrap">
                             {j.estimatedCo2Kg || 0} kg
                           </td>
 

@@ -40,11 +40,11 @@ export default function DemoBanner() {
         {/* Status & Location Details */}
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-white font-bold tracking-wider text-[10px] uppercase">
-            <Radio className="w-3 h-3 animate-spin" />
+            <Radio className="w-3 h-3" />
             Simulated Emergency Session Active
           </span>
 
-          <div className="flex items-center gap-1.5 text-white/90 font-mono text-[11px] bg-black/20 px-2 py-0.5 rounded-md border border-white/10">
+          <div className="flex items-center gap-1.5 text-white/95 tabular-nums-clean text-[11px] bg-black/20 px-2 py-0.5 rounded-md border border-white/10 font-medium">
             <Clock className="w-3 h-3" />
             <span>Elapsed: {formatElapsed(emergencySession.elapsedSeconds)}</span>
           </div>
